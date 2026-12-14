@@ -1,0 +1,121 @@
+/** Pestaña de ajustes. */
+import { formatBytes } from "../lib/format";
+import { isNative } from "../lib/native";
+import type { Player } from "../lib/player";
+import type { Theme } from "../lib/settings";
+import { $, download, esc, isTouch, pickFiles, toast } from "./dom";
+
+const THEMES: Array<[Theme, string, string]> = [
+  ["verde", "Verde", "#3dff7f"],
+  ["ambar", "Ámbar", "#ffb32b"],
+  ["cian", "Cian", "#3be6ff"],
+  ["rosa", "Rosa", "#ff73b5"],
+];
+
+export function mountSettings(p: Player): () => void {
+  const box = $("#settings");
+
+  function render(): void {
+    const s = p.settings;
+    const imported = p.library.list.filter((t) => t.source === "idb").length;
+    box.innerHTML = `
+      <fieldset>
+        <legend>APARIENCIA</legend>
+        <div class="themes">${THEMES.map(([id, name, c]) => `<button class="theme-sw" data-theme="${id}" style="color:${c}" aria-pressed="${s.theme === id}">${name}</button>`).join("")}</div>
+      </fieldset>
+
+      <fieldset>
+        <legend>MÚSICA</legend>
+        ${
+          isNative
+            ? `<label class="check"><input type="checkbox" data-set="musicFolderOnly" ${s.musicFolderOnly ? "checked" : ""}/> Solo canciones de la carpeta <b>Music</b> del teléfono</label>
+               <p>Si lo desactivas se incluyen todas las canciones que Android reconoce (también en Descargas).</p>`
+            : `<label class="check"><input type="checkbox" data-set="persistImports" ${s.persistImports ? "checked" : ""}/> Guardar una copia de las canciones que agregas a mano</label>
+               <p>Así siguen disponibles al volver a abrir la app (útil en Android y en navegadores sin acceso a carpetas). Las carpetas conectadas del PC nunca se copian.</p>
+               <p id="storage-info">${imported ? `${imported} canciones copiadas en la app.` : ""}</p>
+               <div class="row-btns"><button class="btn-t danger" data-do="clear-imported" ${imported ? "" : "disabled"}>Borrar canciones copiadas</button></div>`
+        }
+      </fieldset>
+
+      <fieldset>
+        <legend>SONIDO</legend>
+        <label class="check"><input type="checkbox" data-set="compat" ${s.compat ? "checked" : ""}/> Modo compatible (sin ecualizador ni visualizador)</label>
+        <p>Actívalo si en tu teléfono la música se corta al bloquear la pantalla o no aparecen los controles en la pantalla de bloqueo. Se aplica desde la próxima canción.</p>
+      </fieldset>
+
+      <fieldset>
+        <legend>RESPALDO</legend>
+        <p>Guarda tus radios favoritas, canciones favoritas y ecualizador en un archivo, para pasarlos al celular o a otro PC.</p>
+        <div class="row-btns">
+          <button class="btn-t" data-do="export">Descargar respaldo</button>
+          <button class="btn-t" data-do="import">Restaurar respaldo</button>
+        </div>
+      </fieldset>
+
+      ${
+        isTouch
+          ? ""
+          : `<fieldset>
+        <legend>ATAJOS DE TECLADO</legend>
+        <div class="keys">
+          <kbd>Espacio</kbd><span>Reproducir / pausa</span>
+          <kbd>Z</kbd><span>Anterior</span>
+          <kbd>X</kbd><span>Reproducir</span>
+          <kbd>C</kbd><span>Pausa</span>
+          <kbd>V</kbd><span>Detener</span>
+          <kbd>B</kbd><span>Siguiente</span>
+          <kbd>← →</kbd><span>Retroceder / adelantar 5 s</span>
+          <kbd>↑ ↓</kbd><span>Volumen</span>
+          <kbd>S</kbd><span>Aleatorio</span>
+          <kbd>R</kbd><span>Repetir</span>
+          <kbd>/</kbd><span>Buscar en la música</span>
+        </div>
+      </fieldset>`
+      }
+
+      <fieldset>
+        <legend>ACERCA DE</legend>
+        <p>VirtualNamp ${esc(__APP_VERSION__)} · ${isNative ? "app de Android" : "app web"}. Tus datos se guardan solo en este dispositivo. Directorio de radios: radio-browser.info.</p>
+      </fieldset>`;
+
+    if (!isNative) {
+      navigator.storage
+        ?.estimate?.()
+        .then((est) => {
+          const el = document.getElementById("storage-info");
+          if (el && est.usage != null) el.textContent += ` Espacio usado por la app: ${formatBytes(est.usage)}${est.quota ? ` de ${formatBytes(est.quota)} disponibles` : ""}.`;
+        })
+        .catch(() => {});
+    }
+  }
+
+  box.addEventListener("change", (e) => {
+    const t = e.target as HTMLInputElement;
+    const key = t.dataset.set as "compat" | "persistImports" | "musicFolderOnly" | undefined;
+    if (key) p.set(key, t.checked);
+  });
+  box.addEventListener("click", async (e) => {
+    const t = e.target as HTMLElement;
+    const theme = t.closest<HTMLElement>("[data-theme]")?.dataset.theme as Theme | undefined;
+    if (theme) {
+      p.set("theme", theme);
+      render();
+      return;
+    }
+    const d = t.closest<HTMLElement>("[data-do]")?.dataset.do;
+    if (d === "export") download(`respaldo-virtualnamp-${new Date().toISOString().slice(0, 10)}.json`, p.exportBackup());
+    if (d === "import") {
+      const [f] = await pickFiles($<HTMLInputElement>("#file-import"));
+      if (f) {
+        toast(p.importBackup(await f.text()), 5000);
+        render();
+      }
+    }
+    if (d === "clear-imported" && confirm("¿Borrar las copias de canciones guardadas en la app? Tus archivos originales no se tocan.")) {
+      await p.library.clearImported();
+      toast("Copias borradas");
+      render();
+    }
+  });
+  return render;
+}

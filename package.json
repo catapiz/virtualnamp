@@ -1,0 +1,31 @@
+{
+  "name": "virtualnamp",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Reproductor de música y radios por internet (web, PWA y Android)",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "lint": "tsc --noEmit",
+    "test": "vitest run",
+    "check": "tsc --noEmit && vitest run",
+    "android:sync": "vite build && cap sync android",
+    "android:open": "cap open android"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@capacitor/android": "^8.7.1",
+    "@capacitor/core": "^8.7.1"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^8.7.1",
+    "@types/node": "^22.20.8",
+    "typescript": "~5.8.2",
+    "vite": "^7.3.8",
+    "vitest": "^5.1.2"
+  }
+}

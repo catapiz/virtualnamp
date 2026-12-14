@@ -1,0 +1,504 @@
+/**
+ * Biblioteca de música. Tres orígenes:
+ * - "fs": carpetas del PC conectadas con el selector de carpetas (Chrome/Edge). Solo se guarda el
+ *   permiso de acceso; los MP3 se leen directo de tu carpeta de Música, sin copiarlos.
+ * - "idb"/"mem": archivos elegidos a mano (Android en el navegador, Firefox, Safari...). "idb" guarda
+ *   una copia dentro de la app para que sigan ahí al volver a abrirla; "mem" solo dura la sesión.
+ * - "native": canciones del teléfono leídas por la app de Android (MediaStore).
+ */
+import { dbDelete, dbGet, dbGetAll, dbPut, dbPutMany, dbClear } from "./db";
+import { isAudioName, parseFileName, uid } from "./format";
+import { readMeta, type AudioMeta } from "./id3";
+import { NampMedia, nativeFileUrl, type NativeTrack } from "./native";
+
+export type TrackSource = "fs" | "idb" | "mem" | "native";
+
+export interface Track {
+  id: string;
+  source: TrackSource;
+  rootId?: string;
+  /** Ruta relativa dentro de la carpeta (o nombre del archivo). */
+  path: string;
+  name: string;
+  title: string;
+  artist: string;
+  album: string;
+  track?: number;
+  year?: string;
+  duration?: number;
+  bitrate?: number;
+  sampleRate?: number;
+  channels?: number;
+  size: number;
+  mtime: number;
+  added: number;
+  fav?: boolean;
+  /** content:// en Android. */
+  uri?: string;
+}
+
+export interface Root {
+  id: string;
+  name: string;
+  handle: FileSystemDirectoryHandle;
+  added: number;
+  lastScan?: number;
+}
+
+export type RootStatus = PermissionState | "error";
+
+export interface ScanProgress {
+  label: string;
+  done: number;
+  total: number;
+}
+
+export const canPickFolder = typeof window !== "undefined" && typeof window.showDirectoryPicker === "function" && window.isSecureContext;
+
+export class Library {
+  tracks = new Map<string, Track>();
+  roots: Root[] = [];
+  status = new Map<string, RootStatus>();
+  progress: ScanProgress | null = null;
+  version = 0;
+  private fileHandles = new Map<string, FileSystemFileHandle>();
+  private memFiles = new Map<string, File>();
+  private listeners = new Set<() => void>();
+  private queue: Promise<unknown> = Promise.resolve();
+  private emitTimer = 0;
+
+  subscribe(fn: () => void): () => void {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  /** Avisa a la interfaz (agrupado para no redibujar cientos de veces durante un escaneo). */
+  private changed(now = false): void {
+    this.version++;
+    if (now) {
+      clearTimeout(this.emitTimer);
+      this.emitTimer = 0;
+      this.listeners.forEach((fn) => fn());
+      return;
+    }
+    if (this.emitTimer) return;
+    this.emitTimer = window.setTimeout(() => {
+      this.emitTimer = 0;
+      this.listeners.forEach((fn) => fn());
+    }, 150);
+  }
+
+  async init(): Promise<void> {
+    const [tracks, roots] = await Promise.all([dbGetAll<Track>("tracks"), dbGetAll<Root>("roots")]);
+    for (const t of tracks) this.tracks.set(t.id, t);
+    this.roots = roots.sort((a, b) => a.added - b.added);
+    for (const r of this.roots) this.status.set(r.id, await queryPerm(r.handle));
+    this.changed(true);
+    for (const r of this.roots) if (this.status.get(r.id) === "granted") this.enqueueScan(r);
+  }
+
+  get list(): Track[] {
+    return [...this.tracks.values()];
+  }
+
+  get(id: string): Track | undefined {
+    return this.tracks.get(id);
+  }
+
+  rootsNeedingPermission(): Root[] {
+    return this.roots.filter((r) => this.status.get(r.id) !== "granted");
+  }
+
+  // -------------------------------------------------------------------------
+  // Carpetas del PC
+  // -------------------------------------------------------------------------
+
+  /** Abre el selector de carpetas empezando en "Música". */
+  async addFolder(): Promise<Root | null> {
+    if (!window.showDirectoryPicker) throw new Error("Este navegador no permite elegir carpetas");
+    let handle: FileSystemDirectoryHandle;
+    try {
+      handle = await window.showDirectoryPicker({ id: "namp-musica", mode: "read", startIn: "music" });
+    } catch (e) {
+      if ((e as DOMException)?.name === "AbortError") return null;
+      throw e;
+    }
+    for (const r of this.roots) {
+      if (await r.handle.isSameEntry(handle).catch(() => false)) {
+        this.status.set(r.id, "granted");
+        this.enqueueScan(r);
+        return r;
+      }
+    }
+    const root: Root = { id: uid(), name: handle.name, handle, added: Date.now() };
+    await dbPut("roots", root);
+    this.roots.push(root);
+    this.status.set(root.id, "granted");
+    this.changed(true);
+    this.enqueueScan(root);
+    return root;
+  }
+
+  /** Vuelve a pedir permiso (el navegador lo pide tras reiniciar). Llamar desde un clic. */
+  async reconnect(rootId?: string): Promise<boolean> {
+    const targets = rootId ? this.roots.filter((r) => r.id === rootId) : this.rootsNeedingPermission();
+    let all = true;
+    for (const r of targets) {
+      const st = await requestPerm(r.handle);
+      this.status.set(r.id, st);
+      if (st === "granted") this.enqueueScan(r);
+      else all = false;
+    }
+    this.changed(true);
+    return all;
+  }
+
+  rescanAll(): void {
+    for (const r of this.roots) if (this.status.get(r.id) === "granted") this.enqueueScan(r);
+  }
+
+  async removeRoot(id: string): Promise<void> {
+    const ids = this.list.filter((t) => t.rootId === id).map((t) => t.id);
+    ids.forEach((k) => {
+      this.tracks.delete(k);
+      this.fileHandles.delete(k);
+    });
+    this.roots = this.roots.filter((r) => r.id !== id);
+    this.status.delete(id);
+    await dbDelete("tracks", ids);
+    await dbDelete("roots", id);
+    this.changed(true);
+  }
+
+  private enqueueScan(root: Root): void {
+    this.queue = this.queue.then(() => this.scanRoot(root)).catch((e) => console.warn("Escaneo", e));
+  }
+
+  private async scanRoot(root: Root): Promise<void> {
+    if (!this.roots.includes(root)) return;
+    this.progress = { label: `Buscando música en «${root.name}»`, done: 0, total: 0 };
+    this.changed(true);
+    const found: Array<{ path: string; handle: FileSystemFileHandle }> = [];
+    try {
+      await walk(root.handle, "", found, 0);
+    } catch (e) {
+      this.status.set(root.id, (await queryPerm(root.handle)) === "granted" ? "error" : "prompt");
+      this.progress = null;
+      this.changed(true);
+      throw e;
+    }
+    const prev = new Map(this.list.filter((t) => t.rootId === root.id).map((t) => [t.id, t]));
+    const seen = new Set<string>();
+    const pending: Track[] = [];
+    this.progress = { label: `Leyendo etiquetas de «${root.name}»`, done: 0, total: found.length };
+    this.changed(true);
+
+    await pool(found, 4, async ({ path, handle }) => {
+      const id = `fs:${root.id}:${path}`;
+      seen.add(id);
+      this.fileHandles.set(id, handle);
+      try {
+        const file = await handle.getFile();
+        const old = prev.get(id);
+        if (!old || old.size !== file.size || old.mtime !== file.lastModified) {
+          const meta = await safeMeta(file);
+          const t = buildTrack({ id, source: "fs", rootId: root.id, path, name: file.name, size: file.size, mtime: file.lastModified }, meta, old);
+          this.tracks.set(id, t);
+          pending.push(t);
+        }
+      } catch {
+        /* archivo ilegible: se omite */
+      }
+      this.progress!.done++;
+      if (pending.length >= 100) await dbPutMany("tracks", pending.splice(0));
+      this.changed();
+    });
+    await dbPutMany("tracks", pending);
+    const removed = [...prev.keys()].filter((id) => !seen.has(id));
+    removed.forEach((id) => {
+      this.tracks.delete(id);
+      this.fileHandles.delete(id);
+    });
+    await dbDelete("tracks", removed);
+    root.lastScan = Date.now();
+    await dbPut("roots", root).catch(() => {});
+    this.progress = null;
+    this.changed(true);
+  }
+
+  // -------------------------------------------------------------------------
+  // Archivos sueltos
+  // -------------------------------------------------------------------------
+
+  async importFiles(files: File[], persist: boolean): Promise<{ added: number; skipped: number; error?: string }> {
+    const audio = files.filter((f) => isAudioName(f.name) || f.type.startsWith("audio/"));
+    let added = 0;
+    let skipped = files.length - audio.length;
+    let error: string | undefined;
+    if (persist) navigator.storage?.persist?.().catch(() => {});
+    this.progress = { label: persist ? "Copiando canciones a la app" : "Agregando canciones", done: 0, total: audio.length };
+    this.changed(true);
+    const existing = this.list.filter((t) => t.source === "idb" || t.source === "mem");
+    const key = (path: string, size: number) => `${path}|${size}`;
+    const have = new Set(existing.map((t) => key(t.path, t.size)));
+    for (const f of audio) {
+      const path = (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name;
+      if (have.has(key(path, f.size)) || error) {
+        skipped++;
+        this.progress.done++;
+        continue;
+      }
+      const id = `${persist ? "idb" : "mem"}:${uid()}`;
+      try {
+        if (persist) await dbPut("blobs", f, id);
+        else this.memFiles.set(id, f);
+        const meta = await safeMeta(f);
+        const t = buildTrack({ id, source: persist ? "idb" : "mem", path, name: f.name, size: f.size, mtime: f.lastModified }, meta);
+        this.tracks.set(id, t);
+        if (persist) await dbPut("tracks", t);
+        have.add(key(path, f.size));
+        added++;
+      } catch (e) {
+        const name = (e as DOMException)?.name;
+        error = name === "QuotaExceededError" ? "No queda espacio para copiar más canciones" : "No se pudo guardar una canción";
+        skipped++;
+      }
+      this.progress.done++;
+      this.changed();
+    }
+    this.progress = null;
+    this.changed(true);
+    return { added, skipped, error };
+  }
+
+  async removeTracks(ids: string[]): Promise<void> {
+    const del = ids.filter((id) => {
+      const t = this.tracks.get(id);
+      return t && (t.source === "idb" || t.source === "mem");
+    });
+    del.forEach((id) => {
+      this.tracks.delete(id);
+      this.memFiles.delete(id);
+    });
+    await dbDelete("tracks", del);
+    await dbDelete("blobs", del);
+    this.changed(true);
+  }
+
+  async clearImported(): Promise<void> {
+    const ids = this.list.filter((t) => t.source === "idb" || t.source === "mem").map((t) => t.id);
+    ids.forEach((id) => this.tracks.delete(id));
+    this.memFiles.clear();
+    await dbDelete("tracks", ids);
+    await dbClear("blobs");
+    this.changed(true);
+  }
+
+  // -------------------------------------------------------------------------
+  // Android (app nativa)
+  // -------------------------------------------------------------------------
+
+  async scanNative(musicFolderOnly: boolean): Promise<number> {
+    this.progress = { label: "Buscando música en el teléfono", done: 0, total: 0 };
+    this.changed(true);
+    try {
+      const { tracks } = await NampMedia.scanAudio({ musicFolderOnly });
+      const prev = new Map(this.list.filter((t) => t.source === "native").map((t) => [t.id, t]));
+      const next = tracks.map((n) => fromNative(n, prev.get(`nat:${n.id}`)));
+      const keep = new Set(next.map((t) => t.id));
+      const removed = [...prev.keys()].filter((id) => !keep.has(id));
+      removed.forEach((id) => this.tracks.delete(id));
+      next.forEach((t) => this.tracks.set(t.id, t));
+      await dbDelete("tracks", removed);
+      await dbPutMany("tracks", next);
+      return next.length;
+    } finally {
+      this.progress = null;
+      this.changed(true);
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Lectura
+  // -------------------------------------------------------------------------
+
+  /** Devuelve el archivo para reproducirlo (puede pedir permiso: llamar desde un clic si es posible). */
+  async getBlob(t: Track): Promise<Blob> {
+    switch (t.source) {
+      case "idb": {
+        const b = await dbGet<Blob>("blobs", t.id);
+        if (!b) throw new Error("La copia de esta canción ya no está en la app");
+        return b;
+      }
+      case "mem": {
+        const f = this.memFiles.get(t.id);
+        if (!f) throw new Error("Vuelve a agregar este archivo (solo estaba en la sesión anterior)");
+        return f;
+      }
+      case "native": {
+        const res = await fetch(nativeFileUrl(t.uri!));
+        if (!res.ok) throw new Error("No se pudo abrir la canción en el teléfono");
+        return res.blob();
+      }
+      case "fs": {
+        const root = this.roots.find((r) => r.id === t.rootId);
+        if (!root) throw new Error("La carpeta de esta canción ya no está conectada");
+        if (this.status.get(root.id) !== "granted") {
+          const st = await requestPerm(root.handle);
+          this.status.set(root.id, st);
+          this.changed(true);
+          if (st !== "granted") throw new Error(`Permite el acceso a la carpeta «${root.name}» para reproducir`);
+          this.enqueueScan(root);
+        }
+        let h = this.fileHandles.get(t.id);
+        if (!h) {
+          h = await resolvePath(root.handle, t.path);
+          this.fileHandles.set(t.id, h);
+        }
+        return h.getFile();
+      }
+    }
+  }
+
+  async update(id: string, patch: Partial<Track>): Promise<void> {
+    const t = this.tracks.get(id);
+    if (!t) return;
+    const n = { ...t, ...patch };
+    this.tracks.set(id, n);
+    if (t.source !== "mem") await dbPut("tracks", n).catch(() => {});
+    this.changed();
+  }
+
+  toggleFav(id: string): void {
+    const t = this.tracks.get(id);
+    if (t) this.update(id, { fav: !t.fav });
+  }
+
+  /** Favoritas para el respaldo: ruta y tamaño identifican la canción en otro equipo. */
+  favoriteKeys(): string[] {
+    return this.list.filter((t) => t.fav).map((t) => `${t.path}|${t.size}`);
+  }
+
+  applyFavoriteKeys(keys: string[]): number {
+    const set = new Set(keys);
+    let n = 0;
+    for (const t of this.list) {
+      if (!t.fav && set.has(`${t.path}|${t.size}`)) {
+        this.update(t.id, { fav: true });
+        n++;
+      }
+    }
+    return n;
+  }
+}
+
+// ---------------------------------------------------------------------------
+
+async function walk(dir: FileSystemDirectoryHandle, prefix: string, out: Array<{ path: string; handle: FileSystemFileHandle }>, depth: number): Promise<void> {
+  if (depth > 16) return;
+  for await (const entry of dir.values()) {
+    if (entry.name.startsWith(".")) continue;
+    if (entry.kind === "directory") {
+      try {
+        await walk(entry as FileSystemDirectoryHandle, `${prefix}${entry.name}/`, out, depth + 1);
+      } catch {
+        /* subcarpeta sin acceso */
+      }
+    } else if (isAudioName(entry.name)) {
+      out.push({ path: prefix + entry.name, handle: entry as FileSystemFileHandle });
+    }
+  }
+}
+
+async function resolvePath(root: FileSystemDirectoryHandle, path: string): Promise<FileSystemFileHandle> {
+  const parts = path.split("/");
+  let dir = root;
+  for (const p of parts.slice(0, -1)) dir = await dir.getDirectoryHandle(p);
+  return dir.getFileHandle(parts[parts.length - 1]);
+}
+
+async function queryPerm(h: FileSystemHandle): Promise<RootStatus> {
+  try {
+    return (await h.queryPermission?.({ mode: "read" })) ?? "granted";
+  } catch {
+    return "prompt";
+  }
+}
+
+async function requestPerm(h: FileSystemHandle): Promise<RootStatus> {
+  try {
+    const st = await queryPerm(h);
+    if (st === "granted") return st;
+    return (await h.requestPermission?.({ mode: "read" })) ?? "granted";
+  } catch {
+    return "prompt";
+  }
+}
+
+async function safeMeta(f: Blob & { name: string }): Promise<AudioMeta> {
+  if (!/\.mp3$/i.test(f.name) && f.type !== "audio/mpeg") return {};
+  try {
+    return await readMeta(f);
+  } catch (e) {
+    console.warn("No se pudieron leer las etiquetas de", f.name, e);
+    return {};
+  }
+}
+
+export function buildTrack(
+  base: Pick<Track, "id" | "source" | "path" | "name" | "size" | "mtime"> & { rootId?: string },
+  meta: AudioMeta,
+  prev?: Track,
+): Track {
+  const fromName = parseFileName(base.name);
+  const folders = base.path.split("/").slice(0, -1);
+  return {
+    ...base,
+    title: meta.title || fromName.title,
+    artist: meta.artist || fromName.artist || "",
+    album: meta.album || (folders.length ? folders[folders.length - 1] : ""),
+    track: meta.track ?? fromName.track,
+    year: meta.year,
+    duration: meta.duration ?? prev?.duration,
+    bitrate: meta.bitrate,
+    sampleRate: meta.sampleRate,
+    channels: meta.channels,
+    added: prev?.added ?? Date.now(),
+    fav: prev?.fav,
+  };
+}
+
+function clean(s: string | undefined): string {
+  const v = (s ?? "").trim();
+  return /^<unknown>$/i.test(v) ? "" : v;
+}
+
+function fromNative(n: NativeTrack, prev?: Track): Track {
+  const fromName = parseFileName(n.name);
+  return {
+    id: `nat:${n.id}`,
+    source: "native",
+    uri: n.uri,
+    path: `${n.folder ?? ""}${n.name}`,
+    name: n.name,
+    title: clean(n.title) || fromName.title,
+    artist: clean(n.artist) || fromName.artist,
+    album: clean(n.album),
+    duration: n.duration > 0 ? n.duration / 1000 : prev?.duration,
+    bitrate: n.bitrate ? Math.round(n.bitrate / 1000) : prev?.bitrate,
+    sampleRate: prev?.sampleRate,
+    channels: prev?.channels,
+    size: n.size,
+    mtime: n.modified * 1000,
+    added: prev?.added ?? Date.now(),
+    fav: prev?.fav,
+  };
+}
+
+async function pool<T>(items: T[], n: number, fn: (t: T) => Promise<void>): Promise<void> {
+  let i = 0;
+  const workers = Array.from({ length: Math.min(n, items.length) }, async () => {
+    while (i < items.length) await fn(items[i++]);
+  });
+  await Promise.all(workers);
+}

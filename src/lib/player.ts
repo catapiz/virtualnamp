@@ -1,0 +1,561 @@
+/** Controlador: une biblioteca, emisoras, lista de reproducción y motor de audio. */
+import { AudioEngine, type EngineState } from "./engine";
+import { Emitter } from "./emitter";
+import { displayName, uid } from "./format";
+import { readMeta } from "./id3";
+import { Library, type Track } from "./library";
+import { setupMediaSession, updateMediaSession } from "./mediaSession";
+import { countClick } from "./radioBrowser";
+import { isPlaylistUrl, parseStationList, RadioStore, type Station } from "./radios";
+import { Sequencer } from "./sequencer";
+import { loadSettings, saveSettings, type Settings } from "./settings";
+
+export type PlayItem = { kind: "track"; track: Track } | { kind: "radio"; station: Station };
+export type ContextKind = "library" | "playlist" | "radios" | "search";
+
+export interface PlaylistEntry {
+  key: string;
+  track?: string;
+  station?: Station;
+}
+
+export interface NowInfo {
+  title: string;
+  artist: string;
+  album: string;
+  live: boolean;
+  kbps?: number;
+  khz?: number;
+  channels?: number;
+  codec?: string;
+  duration?: number;
+}
+
+type PlayerEvents = {
+  change: void;
+  track: void;
+  state: EngineState;
+  time: number;
+  toast: string;
+  playlist: void;
+  settings: void;
+};
+
+const STATE_KEY = "virtualnamp.state.v1";
+
+export class Player extends Emitter<PlayerEvents> {
+  readonly engine = new AudioEngine();
+  readonly library = new Library();
+  readonly radios = new RadioStore();
+  settings: Settings = loadSettings();
+  playlist: PlaylistEntry[] = [];
+
+  context: ContextKind | null = null;
+  current: { key: string; item: PlayItem } | null = null;
+  info: NowInfo | null = null;
+  cover?: string;
+  error?: string;
+
+  private trackSeq = new Sequencer();
+  private stationSeq = new Sequencer();
+  private searchItems = new Map<string, Station>();
+  private objectUrl?: string;
+  private loadToken = 0;
+  private failures = 0;
+  private saveTimer = 0;
+
+  constructor() {
+    super();
+    const e = this.engine;
+    e.setVolume(this.settings.volume);
+    e.setBalance(this.settings.balance);
+    e.setEq(this.settings.eq);
+    e.compat = this.settings.compat;
+    this.trackSeq.shuffle = this.settings.shuffle;
+    this.trackSeq.repeat = this.settings.repeat;
+    this.stationSeq.repeat = "all";
+
+    e.on("state", (s) => {
+      if (s === "playing") {
+        this.failures = 0;
+        this.error = undefined;
+      }
+      this.emit("state", s);
+      this.syncMediaSession();
+    });
+    e.on("time", (t) => this.emit("time", t));
+    e.on("duration", (d) => {
+      const cur = this.current;
+      if (cur?.item.kind === "track" && d > 0 && this.info) {
+        this.info.duration = d;
+        const known = cur.item.track.duration;
+        if (!known || Math.abs(known - d) > 1.5) this.library.update(cur.item.track.id, { duration: d });
+        this.emit("track", undefined);
+        this.syncMediaSession();
+      }
+    });
+    e.on("ended", () => this.next(true));
+    e.on("error", (msg) => {
+      this.error = msg;
+      this.emit("toast", msg);
+      this.emit("change", undefined);
+      this.skipAfterError();
+    });
+
+    this.radios.subscribe(() => {
+      if (this.context === "radios") this.stationSeq.setList(this.radios.all.map((s) => s.id), this.current?.key);
+      this.emit("change", undefined);
+    });
+    this.library.subscribe(() => this.emit("change", undefined));
+
+    setupMediaSession({
+      play: () => this.play(),
+      pause: () => this.pause(),
+      stop: () => this.stop(),
+      next: () => this.next(),
+      prev: () => this.prev(),
+      seekTo: (t) => this.seek(t),
+    });
+    this.restore();
+    window.addEventListener("pagehide", () => this.persist());
+  }
+
+  // -------------------------------------------------------------------------
+  // Reproducción
+  // -------------------------------------------------------------------------
+
+  /** Empieza a reproducir `startKey` dentro de una lista (biblioteca filtrada, lista, radios...). */
+  playIn(context: ContextKind, keys: string[], startKey: string, searchResults?: Station[]): void {
+    if (searchResults) {
+      this.searchItems.clear();
+      for (const s of searchResults) if (s.uuid) this.searchItems.set(s.uuid, s);
+    }
+    this.context = context;
+    const seq = this.seqFor(context);
+    seq.setList(keys, startKey);
+    seq.jumpTo(startKey);
+    this.loadKey(startKey);
+  }
+
+  private seqFor(ctx: ContextKind | null): Sequencer {
+    return ctx === "radios" || ctx === "search" ? this.stationSeq : this.trackSeq;
+  }
+
+  private resolve(key: string, ctx = this.context): PlayItem | null {
+    switch (ctx) {
+      case "library": {
+        const t = this.library.get(key);
+        return t ? { kind: "track", track: t } : null;
+      }
+      case "radios": {
+        const s = this.radios.get(key);
+        return s ? { kind: "radio", station: s } : null;
+      }
+      case "search": {
+        const s = this.searchItems.get(key);
+        return s ? { kind: "radio", station: s } : null;
+      }
+      case "playlist": {
+        const e = this.playlist.find((p) => p.key === key);
+        if (!e) return null;
+        if (e.station) return { kind: "radio", station: e.station };
+        const t = e.track ? this.library.get(e.track) : undefined;
+        return t ? { kind: "track", track: t } : null;
+      }
+      default:
+        return null;
+    }
+  }
+
+  private async loadKey(key: string): Promise<void> {
+    const item = this.resolve(key);
+    if (!item) {
+      this.emit("toast", "Ese elemento ya no está disponible");
+      this.skipAfterError();
+      return;
+    }
+    await this.loadItem(key, item);
+  }
+
+  private setInfo(item: PlayItem): void {
+    if (item.kind === "track") {
+      const t = item.track;
+      this.info = {
+        title: t.title,
+        artist: t.artist,
+        album: t.album,
+        live: false,
+        kbps: t.bitrate,
+        khz: t.sampleRate ? Math.round(t.sampleRate / 1000) : undefined,
+        channels: t.channels,
+        codec: (t.name.match(/\.([a-z0-9]+)$/i)?.[1] ?? "").toUpperCase() || undefined,
+        duration: t.duration,
+      };
+    } else {
+      const s = item.station;
+      this.info = {
+        title: s.name,
+        artist: [s.country, s.tags?.split(",").slice(0, 3).join(", ")].filter(Boolean).join(" · "),
+        album: "Radio en vivo",
+        live: true,
+        kbps: s.bitrate,
+        codec: s.codec,
+      };
+    }
+  }
+
+  private async loadItem(key: string, item: PlayItem): Promise<void> {
+    const token = ++this.loadToken;
+    this.current = { key, item };
+    this.error = undefined;
+    this.setInfo(item);
+    this.releaseUrls();
+    this.emit("track", undefined);
+    this.schedulePersist();
+
+    if (item.kind === "track") {
+      let blob: Blob;
+      try {
+        blob = await this.library.getBlob(item.track);
+      } catch (e) {
+        if (token !== this.loadToken) return;
+        this.engine.clear();
+        this.error = (e as Error).message || "No se pudo abrir la canción";
+        this.emit("toast", this.error);
+        this.emit("change", undefined);
+        this.skipAfterError();
+        return;
+      }
+      if (token !== this.loadToken) return;
+      this.objectUrl = URL.createObjectURL(blob);
+      this.engine.load(this.objectUrl, false);
+      // Carátula y datos exactos del archivo, sin frenar el arranque.
+      if (/\.mp3$/i.test(item.track.name) || blob.type === "audio/mpeg") {
+        readMeta(blob, { cover: true })
+          .then((m) => {
+            if (token !== this.loadToken || !this.info) return;
+            if (m.cover) this.cover = URL.createObjectURL(new Blob([m.cover.data as BlobPart], { type: m.cover.mime }));
+            if (m.bitrate) this.info.kbps = m.bitrate;
+            if (m.sampleRate) this.info.khz = Math.round(m.sampleRate / 1000);
+            if (m.channels) this.info.channels = m.channels;
+            this.emit("track", undefined);
+            this.syncMediaSession();
+          })
+          .catch(() => {});
+      }
+    } else {
+      const st = item.station;
+      let url = st.url;
+      if (isPlaylistUrl(url)) url = (await resolvePlaylist(url)) ?? url;
+      if (token !== this.loadToken) return;
+      const ok = await this.engine.load(url, true);
+      if (ok && st.uuid) countClick(st.uuid);
+    }
+  }
+
+  /** Tras un error salta a la siguiente pista (máx. 5 seguidas) para no quedarse trabado. */
+  private skipAfterError(): void {
+    if (!this.current || this.current.item.kind === "radio") return;
+    this.failures++;
+    const seq = this.seqFor(this.context);
+    if (this.failures >= Math.min(5, seq.list.length)) return;
+    const token = this.loadToken;
+    setTimeout(() => {
+      if (token === this.loadToken) this.next(true);
+    }, 1200);
+  }
+
+  async play(): Promise<void> {
+    if (!this.current) {
+      // Nada elegido: empieza la lista de reproducción o la biblioteca.
+      if (this.playlist.length) this.playIn("playlist", this.playlist.map((p) => p.key), this.playlist[0].key);
+      else {
+        const first = this.library.list[0];
+        if (first) this.playIn("library", this.library.list.map((t) => t.id), first.id);
+      }
+      return;
+    }
+    if (!this.engine.src || this.engine.state === "error") {
+      await this.loadItem(this.current.key, this.current.item);
+      return;
+    }
+    await this.engine.play();
+  }
+
+  pause(): void {
+    this.engine.pause();
+  }
+
+  toggle(): void {
+    const s = this.engine.state;
+    if (s === "playing" || s === "loading") this.pause();
+    else this.play();
+  }
+
+  stop(): void {
+    this.engine.stop();
+    this.syncMediaSession();
+  }
+
+  next(auto = false): void {
+    const seq = this.seqFor(this.context);
+    const key = seq.next(auto);
+    if (!key) {
+      this.engine.stop();
+      return;
+    }
+    this.loadKey(key);
+  }
+
+  prev(): void {
+    if (this.current?.item.kind === "track" && this.engine.currentTime > 3) {
+      this.engine.seek(0);
+      return;
+    }
+    const key = this.seqFor(this.context).prev();
+    if (key) this.loadKey(key);
+  }
+
+  seek(t: number): void {
+    this.engine.seek(t);
+    this.syncMediaSession();
+  }
+
+  isCurrent(ctx: ContextKind, key: string): boolean {
+    return !!this.current && this.context === ctx && this.current.key === key;
+  }
+
+  /** ¿Está sonando esta pista o emisora, venga de donde venga? */
+  isPlayingItem(match: { trackId?: string; stationUrl?: string }): boolean {
+    const it = this.current?.item;
+    if (!it) return false;
+    if (match.trackId) return it.kind === "track" && it.track.id === match.trackId;
+    if (match.stationUrl) return it.kind === "radio" && it.station.url === match.stationUrl;
+    return false;
+  }
+
+  private releaseUrls(): void {
+    if (this.objectUrl) URL.revokeObjectURL(this.objectUrl);
+    if (this.cover) URL.revokeObjectURL(this.cover);
+    this.objectUrl = undefined;
+    this.cover = undefined;
+  }
+
+  private syncMediaSession(): void {
+    const i = this.info;
+    const st = this.engine.state;
+    if (!i || st === "stopped" || st === "error") {
+      updateMediaSession(i && st !== "error" ? { ...i, artwork: this.cover } : null, false);
+      return;
+    }
+    const station = this.current?.item.kind === "radio" ? this.current.item.station : undefined;
+    updateMediaSession(
+      { title: i.title, artist: i.artist, album: i.album, live: i.live, artwork: this.cover ?? station?.favicon },
+      st === "playing" || st === "loading",
+      this.engine.duration,
+      this.engine.currentTime,
+    );
+  }
+
+  // -------------------------------------------------------------------------
+  // Ajustes
+  // -------------------------------------------------------------------------
+
+  set<K extends keyof Settings>(key: K, value: Settings[K]): void {
+    this.settings[key] = value;
+    const e = this.engine;
+    if (key === "volume") e.setVolume(value as number);
+    if (key === "balance") e.setBalance(value as number);
+    if (key === "eq") e.setEq(value as Settings["eq"]);
+    if (key === "compat") e.compat = value as boolean;
+    if (key === "shuffle") this.trackSeq.setShuffle(value as boolean);
+    if (key === "repeat") this.trackSeq.repeat = value as Settings["repeat"];
+    saveSettings(this.settings);
+    this.emit("settings", undefined);
+  }
+
+  // -------------------------------------------------------------------------
+  // Lista de reproducción
+  // -------------------------------------------------------------------------
+
+  addToPlaylist(items: Array<{ track?: string; station?: Station }>, playNow = false): void {
+    const entries = items.map((i) => ({ key: uid(), ...i }));
+    this.playlist.push(...entries);
+    this.playlistChanged();
+    if (playNow && entries[0]) this.playIn("playlist", this.playlist.map((p) => p.key), entries[0].key);
+  }
+
+  removeFromPlaylist(keys: string[]): void {
+    const set = new Set(keys);
+    this.playlist = this.playlist.filter((p) => !set.has(p.key));
+    this.playlistChanged();
+  }
+
+  movePlaylist(key: string, delta: number): void {
+    const i = this.playlist.findIndex((p) => p.key === key);
+    const j = i + delta;
+    if (i < 0 || j < 0 || j >= this.playlist.length) return;
+    const [e] = this.playlist.splice(i, 1);
+    this.playlist.splice(j, 0, e);
+    this.playlistChanged();
+  }
+
+  clearPlaylist(): void {
+    this.playlist = [];
+    this.playlistChanged();
+  }
+
+  sortPlaylist(by: "title" | "artist" | "random"): void {
+    const name = (p: PlaylistEntry) => {
+      const t = p.track ? this.library.get(p.track) : undefined;
+      return (by === "artist" ? `${t?.artist ?? ""} ${t?.title ?? p.station?.name ?? ""}` : t?.title ?? p.station?.name ?? "").toLowerCase();
+    };
+    if (by === "random") {
+      for (let i = this.playlist.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [this.playlist[i], this.playlist[j]] = [this.playlist[j], this.playlist[i]];
+      }
+    } else this.playlist.sort((a, b) => name(a).localeCompare(name(b), "es"));
+    this.playlistChanged();
+  }
+
+  private playlistChanged(): void {
+    if (this.context === "playlist") this.trackSeq.setList(this.playlist.map((p) => p.key), this.current?.key);
+    this.schedulePersist();
+    this.emit("playlist", undefined);
+  }
+
+  entryLabel(p: PlaylistEntry): { title: string; duration?: number; missing: boolean; live: boolean } {
+    if (p.station) return { title: p.station.name, live: true, missing: false };
+    const t = p.track ? this.library.get(p.track) : undefined;
+    return t ? { title: displayName(t), duration: t.duration, missing: false, live: false } : { title: "(canción no disponible)", missing: true, live: false };
+  }
+
+  // -------------------------------------------------------------------------
+  // Guardado
+  // -------------------------------------------------------------------------
+
+  private schedulePersist(): void {
+    clearTimeout(this.saveTimer);
+    this.saveTimer = window.setTimeout(() => this.persist(), 400);
+  }
+
+  persist(): void {
+    const cur = this.current;
+    const last = cur
+      ? {
+          context: this.context,
+          key: cur.key,
+          track: cur.item.kind === "track" ? cur.item.track.id : undefined,
+          station: cur.item.kind === "radio" ? cur.item.station : undefined,
+        }
+      : null;
+    try {
+      localStorage.setItem(STATE_KEY, JSON.stringify({ playlist: this.playlist, last }));
+    } catch {
+      /* sin espacio */
+    }
+  }
+
+  private restore(): void {
+    try {
+      const raw = JSON.parse(localStorage.getItem(STATE_KEY) || "null");
+      if (Array.isArray(raw?.playlist)) {
+        this.playlist = raw.playlist.filter(
+          (p: PlaylistEntry) => p && typeof p.key === "string" && (typeof p.track === "string" || (p.station && typeof p.station.url === "string")),
+        );
+      }
+      this.pendingLast = raw?.last ?? null;
+    } catch {
+      this.playlist = [];
+    }
+  }
+
+  private pendingLast: { context: ContextKind | null; key: string; track?: string; station?: Station } | null = null;
+
+  /** Tras cargar la biblioteca, muestra la última canción o emisora (sin reproducirla). */
+  restoreLast(): void {
+    const last = this.pendingLast;
+    this.pendingLast = null;
+    if (!last || this.current) return;
+    let item: PlayItem | null = null;
+    if (last.track) {
+      const t = this.library.get(last.track);
+      if (t) item = { kind: "track", track: t };
+    } else if (last.station?.url) item = { kind: "radio", station: last.station };
+    if (!item) return;
+    let ctx: ContextKind = last.context ?? "library";
+    let keys: string[];
+    let key = last.key;
+    if (ctx === "playlist" && this.playlist.some((p) => p.key === key)) keys = this.playlist.map((p) => p.key);
+    else if (ctx === "radios" && item.kind === "radio" && this.radios.get(key)) keys = this.radios.all.map((s) => s.id);
+    else if (item.kind === "track") {
+      ctx = "library";
+      key = item.track.id;
+      keys = this.library.list.map((t) => t.id);
+    } else {
+      ctx = "search";
+      key = item.station.uuid ?? item.station.id;
+      this.searchItems.set(key, item.station);
+      keys = [key];
+    }
+    this.context = ctx;
+    this.seqFor(ctx).setList(keys, key);
+    this.current = { key, item };
+    this.setInfo(item);
+    this.emit("track", undefined);
+  }
+
+  // -------------------------------------------------------------------------
+  // Respaldo
+  // -------------------------------------------------------------------------
+
+  exportBackup(): string {
+    return JSON.stringify(
+      {
+        app: "virtualnamp",
+        version: 1,
+        exported: new Date().toISOString(),
+        radios: this.radios.all,
+        favorites: this.library.favoriteKeys(),
+        settings: { ...this.settings, tab: undefined },
+      },
+      null,
+      2,
+    );
+  }
+
+  importBackup(text: string): string {
+    let data: { radios?: unknown; favorites?: unknown; settings?: Partial<Settings> };
+    try {
+      data = JSON.parse(text);
+    } catch {
+      // Quizá es una lista M3U/PLS de emisoras.
+      const n = this.radios.importMany(parseStationList(text));
+      return n ? `${n} emisoras importadas` : "El archivo no tiene emisoras válidas";
+    }
+    const radios = this.radios.importMany(parseStationList(JSON.stringify(data.radios ?? data)));
+    const favs = Array.isArray(data.favorites) ? this.library.applyFavoriteKeys(data.favorites.filter((x): x is string => typeof x === "string")) : 0;
+    if (data.settings && typeof data.settings === "object") {
+      const s = data.settings;
+      if (s.eq) this.set("eq", { ...this.settings.eq, ...s.eq });
+      if (typeof s.theme === "string") this.set("theme", s.theme as Settings["theme"]);
+    }
+    return `Importado: ${radios} emisoras nuevas y ${favs} canciones favoritas`;
+  }
+}
+
+/** Saca la primera URL de stream de una lista .pls/.m3u (si el servidor permite leerla). */
+async function resolvePlaylist(url: string): Promise<string | null> {
+  try {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 6000);
+    const res = await fetch(url, { signal: ctrl.signal });
+    clearTimeout(t);
+    if (!res.ok) return null;
+    const first = parseStationList(await res.text())[0];
+    return first?.url ?? null;
+  } catch {
+    return null;
+  }
+}

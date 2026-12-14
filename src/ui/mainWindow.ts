@@ -1,0 +1,202 @@
+/** Ventana principal: pantalla, tiempo, barra de posición, volumen, balance y botones. */
+import { formatTime } from "../lib/format";
+import type { Player } from "../lib/player";
+import { $, paintRange } from "./dom";
+import { ICONS } from "./icons";
+import { Visualizer } from "./visualizer";
+
+export function mountMainWindow(p: Player, openMusic: () => void): Visualizer {
+  const time = $<HTMLButtonElement>("#time");
+  const stIcon = $("#st-icon");
+  const marquee = $("#marquee");
+  const mqInner = $(".marquee-inner", marquee);
+  const seek = $<HTMLInputElement>("#seek");
+  const vol = $<HTMLInputElement>("#vol");
+  const bal = $<HTMLInputElement>("#bal");
+  const kbps = $("#kbps");
+  const khz = $("#khz");
+  const indMono = $("#ind-mono");
+  const indStereo = $("#ind-stereo");
+  const indLive = $("#ind-live");
+  const vis = new Visualizer($<HTMLCanvasElement>("#vis"));
+  vis.mode = p.settings.vis;
+
+  for (const [id, icon] of Object.entries({ "b-prev": ICONS.prev, "b-play": ICONS.play, "b-pause": ICONS.pause, "b-stop": ICONS.stop, "b-next": ICONS.next, "b-open": ICONS.open })) {
+    $(`#${id}`).innerHTML = icon;
+  }
+  $("#b-prev").onclick = () => p.prev();
+  $("#b-play").onclick = () => {
+    if (p.engine.state === "playing" && p.current?.item.kind === "track") p.seek(0);
+    else p.play();
+  };
+  $("#b-pause").onclick = () => p.toggle();
+  $("#b-stop").onclick = () => p.stop();
+  $("#b-next").onclick = () => p.next();
+  $("#b-open").onclick = openMusic;
+
+  // Volumen y balance
+  vol.value = String(Math.round(p.settings.volume * 100));
+  bal.value = String(Math.round(p.settings.balance * 100));
+  paintRange(vol);
+  paintRange(bal);
+  vol.oninput = () => {
+    paintRange(vol);
+    p.set("volume", Number(vol.value) / 100);
+  };
+  bal.oninput = () => {
+    let v = Number(bal.value);
+    if (Math.abs(v) < 8) v = 0; // imán en el centro
+    bal.value = String(v);
+    paintRange(bal);
+    p.set("balance", v / 100);
+  };
+  bal.ondblclick = () => {
+    bal.value = "0";
+    bal.oninput?.(new Event("input"));
+  };
+  p.on("settings", () => {
+    const v = String(Math.round(p.settings.volume * 100));
+    if (vol.value !== v) {
+      vol.value = v;
+      paintRange(vol);
+    }
+    syncToggles();
+  });
+
+  // Posición
+  let dragging = false;
+  seek.addEventListener("pointerdown", () => (dragging = true));
+  const endDrag = () => {
+    if (!dragging) return;
+    dragging = false;
+    const d = p.engine.duration;
+    if (d > 0) p.seek((Number(seek.value) / 1000) * d);
+  };
+  seek.addEventListener("pointerup", endDrag);
+  seek.addEventListener("change", endDrag);
+  seek.addEventListener("input", () => {
+    paintRange(seek);
+    const d = p.engine.duration;
+    if (d > 0) renderTime((Number(seek.value) / 1000) * d);
+  });
+  seek.addEventListener("keydown", () => (dragging = true));
+  seek.addEventListener("keyup", endDrag);
+
+  // Tiempo
+  time.onclick = () => {
+    p.set("timeRemaining", !p.settings.timeRemaining);
+    renderTime(p.engine.currentTime);
+  };
+  function renderTime(t: number): void {
+    const d = p.engine.duration || p.info?.duration || 0;
+    const live = p.info?.live;
+    const rem = p.settings.timeRemaining && !live && d > 0;
+    time.classList.toggle("remaining", rem);
+    time.textContent = formatTime(rem ? Math.max(0, d - t) : t);
+  }
+  p.on("time", (t) => {
+    if (!dragging) {
+      const d = p.engine.duration;
+      seek.value = d > 0 ? String(Math.round((t / d) * 1000)) : "0";
+      paintRange(seek);
+      renderTime(t);
+    }
+  });
+
+  // Visualizador
+  $("#vis").onclick = () => {
+    const order = ["barras", "osciloscopio", "apagado"] as const;
+    const next = order[(order.indexOf(p.settings.vis) + 1) % order.length];
+    p.set("vis", next);
+    vis.mode = next;
+    vis.kick();
+  };
+  const syncVis = () => {
+    vis.analyser = p.engine.analyser;
+    vis.active = p.engine.state === "playing" && p.engine.usingGraph;
+    vis.kick();
+  };
+  p.engine.on("route", (graph) => {
+    $("#eq-note").hidden = graph || p.engine.compat || !p.info?.live;
+    syncVis();
+  });
+
+  // Estado
+  p.on("state", (s) => {
+    stIcon.dataset.state = s;
+    $("#b-play").classList.toggle("on", s === "playing");
+    syncVis();
+    if (s === "stopped") {
+      seek.value = "0";
+      paintRange(seek);
+      renderTime(0);
+    }
+  });
+
+  // Pista actual
+  let lastText = "";
+  const renderTrack = () => {
+    const i = p.info;
+    const idx = p.current ? p.current.key : "";
+    let text = "VIRTUALNAMP  ***  Elige una canción o una emisora";
+    if (i) {
+      const name = i.artist && !i.live ? `${i.artist} - ${i.title}` : i.title;
+      const dur = !i.live && i.duration ? ` (${formatTime(i.duration)})` : "";
+      text = i.live ? `${name}${i.artist ? `  ·  ${i.artist}` : ""}` : `${name}${dur}`;
+      if (p.error) text = `${name}  ***  ${p.error}`;
+    }
+    if (text + idx !== lastText) {
+      lastText = text + idx;
+      setMarquee(text);
+      document.title = i ? `${i.title} · VirtualNamp` : "VirtualNamp";
+    }
+    kbps.textContent = i?.kbps ? String(i.kbps) : "---";
+    khz.textContent = i?.khz ? String(i.khz) : "--";
+    indMono.classList.toggle("on", i?.channels === 1);
+    indStereo.classList.toggle("on", i?.channels === 2);
+    indLive.classList.toggle("on", !!i?.live);
+    seek.disabled = !!i?.live || !i;
+    renderTime(p.engine.currentTime);
+  };
+  p.on("track", renderTrack);
+  p.on("change", renderTrack);
+
+  function setMarquee(text: string): void {
+    marquee.classList.remove("scroll");
+    mqInner.textContent = text;
+    requestAnimationFrame(() => {
+      const w = mqInner.scrollWidth;
+      if (w > marquee.clientWidth + 2) {
+        const sep = "   ***   ";
+        mqInner.textContent = text + sep + text + sep;
+        const shift = mqInner.scrollWidth / 2;
+        marquee.style.setProperty("--shift", `-${shift}px`);
+        marquee.style.setProperty("--dur", `${Math.max(6, shift / 38)}s`);
+        marquee.classList.add("scroll");
+      }
+    });
+  }
+
+  // Botones de alternar
+  const tShuffle = $("#t-shuffle");
+  const tRepeat = $("#t-repeat");
+  const tEq = $("#t-eq");
+  tShuffle.onclick = () => p.set("shuffle", !p.settings.shuffle);
+  tRepeat.onclick = () => {
+    const order = ["off", "all", "one"] as const;
+    p.set("repeat", order[(order.indexOf(p.settings.repeat) + 1) % 3]);
+  };
+  tEq.onclick = () => p.set("showEq", !p.settings.showEq);
+  function syncToggles(): void {
+    tShuffle.classList.toggle("on", p.settings.shuffle);
+    tRepeat.classList.toggle("on", p.settings.repeat !== "off");
+    tRepeat.textContent = p.settings.repeat === "one" ? "REP 1" : "REP";
+    tRepeat.title = { off: "Sin repetir", all: "Repetir la lista", one: "Repetir la canción" }[p.settings.repeat] + " (R)";
+    tEq.classList.toggle("on", p.settings.showEq);
+    document.body.classList.toggle("eq-hidden", !p.settings.showEq);
+  }
+  syncToggles();
+  renderTrack();
+  stIcon.dataset.state = p.engine.state;
+  return vis;
+}

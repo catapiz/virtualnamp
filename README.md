@@ -1,2 +1,147 @@
-# virtualnamp
-Reproductor de audio
+# VirtualNamp
+
+Reproductor de **tus MP3** y de **tus radios favoritas** con el estilo de los reproductores de
+escritorio clásicos: pantalla LCD con tiempo y título en marquesina, analizador de espectro,
+ecualizador gráfico de 10 bandas y lista de reproducción. Funciona en el **PC** (como app web
+instalable) y en **Android** (como app web instalable o como APK).
+
+![VirtualNamp en el escritorio](docs/escritorio.png)
+
+## Qué hace
+
+- **Música del PC**: conectas tu carpeta **Música** (con subcarpetas) y la app lee los MP3
+  directamente de ahí, sin copiarlos. Lee título, artista, álbum, carátula, duración, kbps y kHz
+  de las etiquetas ID3. Al volver a abrir la app solo confirmas el permiso.
+- **Música del teléfono**: en el APK, un botón carga todas las canciones del teléfono (o solo
+  las de la carpeta *Music*). En el navegador del celular eliges los archivos y la app guarda una
+  copia para que sigan ahí.
+- **Radios favoritas**: buscador de emisoras de todo el mundo por nombre, país y género
+  (directorio libre [radio-browser.info](https://www.radio-browser.info)), ☆ para guardarlas,
+  añadir una con su enlace (también `.pls` y `.m3u`), ordenar, editar, importar y exportar.
+- **Reproductor**: anterior/reproducir/pausa/detener/siguiente, aleatorio, repetir (lista o
+  canción), volumen, balance, barra de posición, tiempo transcurrido o restante.
+- **Ecualizador** de 10 bandas con preamplificador, curva de respuesta y preajustes (Rock, Pop,
+  Salsa, Reggaetón, Vallenato, Electrónica, Jazz, Clásica, Voz, Graves +…).
+- **Visualizador**: barras de espectro u osciloscopio (clic en la pantalla para cambiar).
+- **Lista de reproducción** con canciones y radios mezcladas, ordenar, mezclar y guardar `.m3u`.
+- **Favoritas** (★) y búsqueda sin tildes en la biblioteca.
+- **Controles del sistema**: teclas multimedia, pantalla de bloqueo y notificación en Android,
+  auriculares Bluetooth; se pausa al desconectar los audífonos (APK).
+- **Temas** (verde, ámbar, cian, rosa), **atajos de teclado** (Z X C V B, espacio, flechas) y
+  **respaldo** de radios, favoritas y ecualizador en un archivo para pasarlos a otro equipo.
+- Funciona **sin conexión** para tu música local. Todo se guarda solo en tu dispositivo.
+
+## Usarla en el PC
+
+Necesitas **Chrome** o **Edge** (son los que permiten leer una carpeta del disco).
+
+1. Abre la app (ver *Publicarla* más abajo, o en local con `npm run dev`).
+2. Pestaña **Música → Conectar carpeta de Música** y elige tu carpeta *Música* / *Music*.
+3. Para tenerla como programa: botón **Instalar** arriba (o menú ⋮ → *Instalar VirtualNamp*).
+   Al instalarla, Chrome puede recordar el permiso de la carpeta ("Permitir siempre").
+
+En Firefox o Safari también funciona, pero agregando canciones o carpetas con el botón
+**Agregar** (el navegador no deja leer la carpeta directamente).
+
+## Usarla en Android
+
+Tienes dos opciones:
+
+**A. App web instalada (recomendada si ya la publicaste):** abre la dirección en Chrome →
+menú ⋮ → **Instalar app**. La música sigue con la pantalla apagada y aparecen los controles en
+la pantalla de bloqueo. Agrega tus canciones con **Agregar canciones** (mantén pulsado para elegir
+varias); se guarda una copia dentro de la app.
+
+**B. APK:** no necesita publicar nada y además lee **sola** la música del teléfono y reproduce
+radios que solo transmiten por `http://`.
+
+1. En GitHub: pestaña **Actions → VirtualNamp** → la última ejecución en verde →
+   sección *Artifacts* → descarga **virtualnamp-apk** (es un .zip con `virtualnamp.apk`).
+2. Pásalo al teléfono, ábrelo y acepta *instalar apps de origen desconocido*.
+3. En la app: **Música → Buscar música en el teléfono** y acepta el permiso.
+
+> Sin almacén de claves (ver abajo) el APK es de **depuración**: cada compilación se firma con
+> una clave distinta, así que para actualizar hay que desinstalar la versión anterior. Antes,
+> usa **Ajustes → Descargar respaldo** para no perder tus radios.
+
+### Firmar el APK (para poder actualizar sin desinstalar)
+
+Una sola vez, en tu PC (necesitas Java):
+
+```bash
+keytool -genkeypair -v -keystore virtualnamp.jks -alias virtualnamp -keyalg RSA -keysize 2048 -validity 10000
+```
+
+Guarda `virtualnamp.jks` y su contraseña en un lugar seguro (no lo subas al repositorio). Luego, en
+GitHub → **Settings → Secrets and variables → Actions → New repository secret**, crea:
+
+| Secreto | Valor |
+|---------|-------|
+| `NAMP_KEYSTORE_BASE64` | el archivo en base64: `base64 -w0 virtualnamp.jks` (Linux) o `certutil -encode virtualnamp.jks salida.txt` (Windows, sin las líneas BEGIN/END) |
+| `NAMP_KEYSTORE_PASSWORD` | contraseña del almacén |
+| `NAMP_KEY_ALIAS` | `virtualnamp` |
+| `NAMP_KEY_PASSWORD` | contraseña de la clave |
+
+Desde entonces Actions genera un APK de *release* firmado siempre con tu clave.
+
+## Publicarla en internet (Cloudflare)
+
+Como Worker de archivos estáticos (gratis):
+
+1. <https://dash.cloudflare.com> → **Workers & Pages → Create → Import a repository** → `catapiz/virtualnamp`.
+2. **Build command**: `npm run build` · **Deploy command**: `npx wrangler deploy`.
+3. Variable de build `NODE_VERSION` = `22.23.5`.
+
+Queda en `https://virtualnamp.TU-SUBDOMINIO.workers.dev` (se puede poner un dominio propio).
+Cada push a la rama elegida vuelve a publicar.
+
+> En la versión web (https) el navegador bloquea las emisoras que solo transmiten por `http://`;
+> el buscador las oculta por defecto. En el APK sí suenan.
+
+## Desarrollo
+
+```bash
+npm install
+npm run dev        # http://localhost:5173
+```
+
+| Script | Qué hace |
+|--------|----------|
+| `dev` | Servidor de desarrollo |
+| `build` | Tipos + versión web en `dist/` |
+| `test` | Pruebas (lector de MP3, orden de reproducción, radios, directorio) |
+| `check` | Tipos + pruebas (lo mismo que CI) |
+| `android:sync` | Compila y copia la web al proyecto Android |
+| `android:open` | Abre el proyecto en Android Studio |
+
+Para compilar el APK en tu PC: Android Studio (con SDK 36 y JDK 21), luego
+`npm run android:sync` y `cd android && ./gradlew assembleDebug`.
+
+### Estructura
+
+```
+index.html                 Ventanas: reproductor, ecualizador y panel con pestañas
+src/main.ts                Arranque, pestañas, atajos, instalación, botón atrás de Android
+src/lib/engine.ts          Motor de audio (Web Audio: ecualizador, balance, analizador; respaldo sin CORS)
+src/lib/player.ts          Controlador: lista, contexto, siguiente/anterior, guardado, respaldo
+src/lib/library.ts         Biblioteca: carpetas del PC, archivos copiados, música del teléfono
+src/lib/id3.ts             Lector de etiquetas ID3 y cuadros MPEG (duración, kbps)
+src/lib/radios.ts          Radios favoritas, M3U/PLS/JSON
+src/lib/radioBrowser.ts    Búsqueda en radio-browser.info con servidores espejo
+src/lib/sequencer.ts       Aleatorio y repetición
+src/lib/mediaSession.ts    Pantalla de bloqueo / notificación / teclas multimedia
+src/ui/*                   Ventanas, listas virtuales, visualizador, ajustes
+public/sw.js               Funcionamiento sin conexión
+android/                   Proyecto Android (Capacitor)
+  .../NampMediaPlugin.java   Lee la música del teléfono (MediaStore) y conecta la notificación
+  .../PlaybackService.java   Servicio en primer plano: música con pantalla apagada y controles
+```
+
+### Notas técnicas
+
+- El ecualizador y el visualizador usan Web Audio. Algunas emisoras no lo permiten (sin CORS):
+  la app lo detecta y las reproduce por una vía directa, sin ecualizador.
+- Si en algún teléfono la música se corta al bloquear la pantalla, activa **Ajustes → Modo
+  compatible** (reproduce sin Web Audio).
+- Los archivos de las carpetas del PC nunca se copian ni se suben: solo se guarda el permiso de
+  acceso y la lista de canciones (con sus etiquetas) en el navegador.

@@ -1,0 +1,15 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">VirtualNamp</string>
+    <string name="title_activity_main">VirtualNamp</string>
+    <string name="package_name">com.virtualnamp.app</string>
+    <string name="custom_url_scheme">com.virtualnamp.app</string>
+    <string name="channel_name">Reproducción</string>
+    <string name="channel_description">Controles de la canción o radio que está sonando</string>
+    <string name="live_radio">Radio en vivo</string>
+    <string name="action_play">Reproducir</string>
+    <string name="action_pause">Pausa</string>
+    <string name="action_next">Siguiente</string>
+    <string name="action_prev">Anterior</string>
+    <string name="action_close">Cerrar</string>
+</resources>

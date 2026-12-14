@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#14161c" />
+    <meta name="description" content="Reproductor de tus MP3 y de tus radios favoritas, con ecualizador y visualizador." />
+    <title>VirtualNamp</title>
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  </head>
+  <body class="theme-verde">
+    <div id="app" class="layout">
+      <!-- ============ Ventana principal ============ -->
+      <div class="col col-left">
+        <section class="win" id="win-main" aria-label="Reproductor">
+          <header class="titlebar">
+            <span class="grip"></span>
+            <span class="wtitle">VIRTUALNAMP</span>
+            <span class="grip"></span>
+            <button class="tb-btn" id="btn-install" hidden title="Instalar como aplicación">Instalar</button>
+          </header>
+
+          <div class="lcd">
+            <div class="lcd-left">
+              <div class="lcd-row">
+                <span class="st-icon" id="st-icon" data-state="stopped" aria-hidden="true"></span>
+                <button class="time" id="time" title="Tiempo transcurrido / restante">0:00</button>
+              </div>
+              <canvas id="vis" class="vis" width="152" height="40" title="Clic: cambiar visualizador"></canvas>
+            </div>
+            <div class="lcd-right">
+              <div class="marquee" id="marquee"><span class="marquee-inner"></span></div>
+              <div class="lcd-info">
+                <span><b id="kbps">---</b> kbps</span>
+                <span><b id="khz">--</b> kHz</span>
+                <span class="ind" id="ind-mono">MONO</span>
+                <span class="ind" id="ind-stereo">ESTÉREO</span>
+                <span class="ind ind-live" id="ind-live">EN VIVO</span>
+              </div>
+              <div class="mini-sliders">
+                <label class="slider-lbl" title="Volumen">
+                  <span>VOL</span>
+                  <input type="range" id="vol" min="0" max="100" step="1" aria-label="Volumen" />
+                </label>
+                <label class="slider-lbl bal" title="Balance (doble clic: centro)">
+                  <span>BAL</span>
+                  <input type="range" id="bal" min="-100" max="100" step="1" aria-label="Balance" />
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <input type="range" id="seek" class="seek" min="0" max="1000" step="1" value="0" aria-label="Posición" />
+
+          <div class="transport">
+            <div class="tbtns">
+              <button class="btn" id="b-prev" title="Anterior (Z)" aria-label="Anterior"></button>
+              <button class="btn" id="b-play" title="Reproducir (X)" aria-label="Reproducir"></button>
+              <button class="btn" id="b-pause" title="Pausa (C)" aria-label="Pausa"></button>
+              <button class="btn" id="b-stop" title="Detener (V)" aria-label="Detener"></button>
+              <button class="btn" id="b-next" title="Siguiente (B)" aria-label="Siguiente"></button>
+              <button class="btn" id="b-open" title="Agregar música" aria-label="Agregar música"></button>
+            </div>
+            <div class="toggles">
+              <button class="tog" id="t-shuffle" title="Aleatorio (S)">ALEAT</button>
+              <button class="tog" id="t-repeat" title="Repetir (R)">REP</button>
+              <button class="tog" id="t-eq" title="Ecualizador">EQ</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ============ Ecualizador ============ -->
+        <section class="win" id="win-eq" aria-label="Ecualizador">
+          <header class="titlebar">
+            <span class="grip"></span>
+            <span class="wtitle">ECUALIZADOR</span>
+            <span class="grip"></span>
+            <button class="tb-btn close-eq" id="eq-close" title="Ocultar">✕</button>
+          </header>
+          <div class="eq-top">
+            <button class="tog" id="eq-on" title="Activar / desactivar">ON</button>
+            <select id="eq-preset" aria-label="Preajuste"></select>
+            <button class="tog" id="eq-reset" title="Poner todo en 0">PLANO</button>
+          </div>
+          <canvas id="eq-curve" class="eq-curve" width="300" height="34" aria-hidden="true"></canvas>
+          <div class="eq-sliders" id="eq-sliders"></div>
+          <p class="eq-note" id="eq-note" hidden>Esta emisora no permite ecualizar ni ver el espectro (su servidor no lo autoriza). Suena normal.</p>
+        </section>
+      </div>
+
+      <!-- ============ Panel: lista, música, radios ============ -->
+      <div class="col col-right">
+        <section class="win win-panel" id="win-panel" aria-label="Biblioteca">
+          <header class="titlebar">
+            <span class="grip"></span>
+            <span class="wtitle" id="panel-title">BIBLIOTECA</span>
+            <span class="grip"></span>
+          </header>
+          <nav class="tabs" role="tablist">
+            <button role="tab" data-tab="lista">Lista</button>
+            <button role="tab" data-tab="musica">Música</button>
+            <button role="tab" data-tab="radios">Radios</button>
+            <button role="tab" data-tab="buscar">Buscar radios</button>
+            <button role="tab" data-tab="ajustes" aria-label="Ajustes">⚙</button>
+          </nav>
+
+          <!-- Lista de reproducción -->
+          <div class="tabpanel" data-panel="lista" hidden>
+            <div class="toolbar">
+              <button class="btn-t" id="pl-addall">＋ Agregar música</button>
+              <select id="pl-sort" aria-label="Ordenar">
+                <option value="">Ordenar…</option>
+                <option value="title">Por título</option>
+                <option value="artist">Por artista</option>
+                <option value="random">Mezclar</option>
+              </select>
+              <button class="btn-t" id="pl-m3u" title="Descargar como .m3u">Guardar .m3u</button>
+              <button class="btn-t danger" id="pl-clear">Vaciar</button>
+            </div>
+            <div class="list" id="pl-list"></div>
+            <footer class="panel-foot" id="pl-foot"></footer>
+          </div>
+
+          <!-- Biblioteca -->
+          <div class="tabpanel" data-panel="musica" hidden>
+            <div class="banner" id="lib-perm" hidden></div>
+            <div class="toolbar wrap" id="lib-sources"></div>
+            <div class="toolbar">
+              <input type="search" id="lib-q" placeholder="Buscar canción, artista o álbum" aria-label="Buscar en la música" />
+              <select id="lib-sort" aria-label="Ordenar">
+                <option value="artist">Artista</option>
+                <option value="title">Título</option>
+                <option value="album">Álbum</option>
+                <option value="path">Carpeta</option>
+                <option value="added">Recientes</option>
+              </select>
+              <button class="tog" id="lib-fav" title="Solo favoritas">★</button>
+            </div>
+            <div class="progress" id="lib-progress" hidden><div class="bar"></div><span></span></div>
+            <div class="list" id="lib-list"></div>
+            <footer class="panel-foot">
+              <span id="lib-count"></span>
+              <span class="foot-actions">
+                <button class="btn-t" id="lib-playall">▶ Reproducir todo</button>
+                <button class="btn-t" id="lib-queueall">＋ A la lista</button>
+              </span>
+            </footer>
+          </div>
+
+          <!-- Radios favoritas -->
+          <div class="tabpanel" data-panel="radios" hidden>
+            <div class="toolbar">
+              <button class="btn-t" id="rad-add">＋ Añadir emisora</button>
+              <button class="btn-t" id="rad-import">Importar</button>
+              <button class="btn-t" id="rad-export">Exportar</button>
+            </div>
+            <div class="list" id="rad-list"></div>
+            <footer class="panel-foot" id="rad-foot"></footer>
+          </div>
+
+          <!-- Búsqueda en el directorio -->
+          <div class="tabpanel" data-panel="buscar" hidden>
+            <form class="toolbar wrap" id="sr-form">
+              <input type="search" id="sr-name" placeholder="Nombre de la emisora" aria-label="Nombre" />
+              <input type="text" id="sr-tag" placeholder="Género (salsa, rock…)" list="sr-genres" aria-label="Género" />
+              <datalist id="sr-genres"></datalist>
+              <select id="sr-country" aria-label="País"></select>
+              <select id="sr-order" aria-label="Orden">
+                <option value="votes">Más votadas</option>
+                <option value="clickcount">Más escuchadas</option>
+                <option value="name">Nombre</option>
+                <option value="bitrate">Calidad</option>
+              </select>
+              <button class="btn-t primary" type="submit">Buscar</button>
+            </form>
+            <label class="check small" id="sr-https-wrap"><input type="checkbox" id="sr-https" checked /> Solo emisoras que suenan en la versión web (https)</label>
+            <div class="list" id="sr-list"></div>
+            <footer class="panel-foot" id="sr-foot">Directorio libre de radio-browser.info</footer>
+          </div>
+
+          <!-- Ajustes -->
+          <div class="tabpanel scroll" data-panel="ajustes" hidden>
+            <div class="settings" id="settings"></div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <div class="toasts" id="toasts" aria-live="polite"></div>
+
+    <dialog id="dlg-station">
+      <form method="dialog" id="st-form">
+        <h3 id="st-title">Añadir emisora</h3>
+        <label>Nombre<input name="name" required maxlength="120" /></label>
+        <label>Enlace del stream (http/https)<input name="url" type="url" required placeholder="https://…" /></label>
+        <label>Página web (opcional)<input name="homepage" type="url" placeholder="https://…" /></label>
+        <label>Logo (opcional)<input name="favicon" type="url" placeholder="https://…/logo.png" /></label>
+        <p class="hint">Sirven enlaces directos (.mp3, .aac, Icecast/Shoutcast) y listas .pls o .m3u.</p>
+        <div class="dlg-actions">
+          <button value="cancel" formnovalidate class="btn-t">Cancelar</button>
+          <button value="ok" class="btn-t primary">Guardar</button>
+        </div>
+      </form>
+    </dialog>
+
+    <input type="file" id="file-audio" accept="audio/*,.mp3,.m4a,.aac,.ogg,.opus,.flac,.wav" multiple hidden />
+    <input type="file" id="file-dir" multiple hidden webkitdirectory />
+    <input type="file" id="file-import" accept=".json,.m3u,.m3u8,.pls,application/json,audio/x-mpegurl,audio/x-scpls,text/plain" hidden />
+
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>
