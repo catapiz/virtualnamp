@@ -76,8 +76,13 @@ sección *Artifacts*:
   (un disco externo, por ejemplo). No hay que dar permisos cada vez que la abres.
 - **Agregar canciones** abre el selector del sistema para elegir archivos sueltos (MP3, WAV, M4A,
   FLAC, OGG); se reproducen desde donde están, sin copiarlos.
-- **Todas las emisoras suenan**, también las que solo transmiten por `http://`, y el ecualizador
-  y el visualizador funcionan con todas.
+- **Todas las emisoras suenan**, también las que solo transmiten por `http://`. En Linux el
+  ecualizador y el visualizador funcionan con todas; en Mac las radios suenan sin ecualizador
+  (ver abajo).
+- **En Mac las canciones suenan a velocidad exacta:** el motor web de macOS acelera y frena el
+  audio que pasa por el ecualizador, así que la app decodifica cada canción completa antes de
+  tocarla (tarda un instante al empezar) y la reproduce con ecualizador y visualizador sin ese
+  problema. Las mezclas de más de 25 minutos suenan directo, sin ecualizador.
 - Tus datos (biblioteca, radios, ajustes) se guardan en el computador, aparte de los del navegador:
   para pasarlos usa **Ajustes → Respaldo**.
 
@@ -211,3 +216,6 @@ android/                   Proyecto Android (Capacitor)
   La ventana carga la interfaz desde ese servidor (no desde `tauri://`): así el WebKit de los Mac
   antiguos no bloquea las canciones como contenido mixto y todas las emisoras suenan, con
   ecualizador.
+- La apariencia es una piel clásica propia hecha con CSS (sin imágenes de otros reproductores).
+  La tipografía de la pantalla es [VT323](https://fonts.google.com/specimen/VT323), con licencia
+  SIL Open Font License (`public/fonts/VT323-OFL.txt`).

@@ -87,9 +87,10 @@ export class Visualizer {
     let moving = false;
     const bw = w / n;
     const grad = ctx.createLinearGradient(0, h, 0, 0);
-    grad.addColorStop(0, this.dim);
-    grad.addColorStop(0.55, this.color);
-    grad.addColorStop(1, "#ffffff");
+    // Clásico: verde abajo, amarillo y rojo en los picos.
+    grad.addColorStop(0, this.color);
+    grad.addColorStop(0.55, "#e6e600");
+    grad.addColorStop(1, "#ff3c00");
     for (let i = 0; i < n; i++) {
       let v = 0;
       if (live) {
@@ -114,7 +115,7 @@ export class Visualizer {
       ctx.fillStyle = grad;
       if (bh > 0) ctx.fillRect(x, h - bh, Math.max(1, Math.round(bw) - 1), bh);
       const py = Math.round(h - this.peaks[i] * (h - 2)) - 1;
-      ctx.fillStyle = this.color;
+      ctx.fillStyle = "#c9cbd6";
       if (this.peaks[i] > 0.01) ctx.fillRect(x, py, Math.max(1, Math.round(bw) - 1), 1);
     }
     // Línea base tenue

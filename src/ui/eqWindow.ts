@@ -19,7 +19,7 @@ export function mountEq(p: Player): () => void {
     `<label class="eq-band ${cls}"><input type="range" min="-${EQ_MAX_DB}" max="${EQ_MAX_DB}" step="0.5" aria-label="${label}" /><span>${label}</span></label>`;
   box.innerHTML =
     slider("PRE", "pre") +
-    `<span></span>` +
+    `<span class="eq-scale" aria-hidden="true"><i>+12 db</i><i>+0 db</i><i>-12 db</i></span>` +
     EQ_LABELS.map((l) => slider(l)).join("");
   if (!verticalRangeSupported()) document.body.classList.add("eq-rot");
   const inputs = [...box.querySelectorAll<HTMLInputElement>("input")];
@@ -29,6 +29,12 @@ export function mountEq(p: Player): () => void {
   const apply = (eq: EqState) => {
     p.set("eq", eq);
     sync();
+  };
+
+  /** Color de cada barra según su valor (verde abajo, amarillo al centro, rojo arriba). */
+  const tint = (el: HTMLInputElement) => {
+    const v = (Number(el.value) + EQ_MAX_DB) / (2 * EQ_MAX_DB);
+    el.style.setProperty("--eqc", `hsl(${Math.round(120 - v * 120)} 85% ${42 + Math.round(Math.sin(v * Math.PI) * 8)}%)`);
   };
 
   pre.oninput = () => apply({ ...current(), preamp: Number(pre.value) });
@@ -58,6 +64,7 @@ export function mountEq(p: Player): () => void {
     const eq = p.settings.eq;
     pre.value = String(eq.preamp);
     bands.forEach((b, i) => (b.value = String(eq.bands[i])));
+    inputs.forEach(tint);
     preset.value = EQ_PRESETS[eq.preset] ? eq.preset : "Personalizado";
     onBtn.classList.toggle("on", eq.enabled);
     drawCurve();

@@ -68,6 +68,9 @@ export class Player extends Emitter<PlayerEvents> {
   constructor() {
     super();
     this.library.notify = (m) => this.emit("toast", m);
+    // App de escritorio en Mac: ver "modo decode" en engine.ts.
+    this.engine.decode =
+      (isDesktop && /Mac/i.test(navigator.platform || navigator.userAgent)) || localStorage.getItem("virtualnamp.decode") === "1";
     const e = this.engine;
     e.setVolume(this.settings.volume);
     e.setBalance(this.settings.balance);
@@ -233,7 +236,7 @@ export class Player extends Emitter<PlayerEvents> {
         return;
       }
       if (media.revoke) this.objectUrl = media.url;
-      this.engine.load(media.url, false);
+      this.engine.load(media.url, false, media.url, item.track.size, item.track.duration);
       // Carátula y datos exactos del archivo, sin frenar el arranque.
       if (/\.mp3$/i.test(item.track.name) || media.type === "audio/mpeg") {
         readMeta(media.src, { cover: true })

@@ -7,6 +7,10 @@
  * - `plainEl` suena directo, sin Web Audio. Se usa para emisoras que no permiten CORS
  *   (si no, sonarían en silencio) y en "modo compatible".
  * Si una emisora falla por la vía con Web Audio, se reintenta sola por la vía directa.
+ *
+ * Modo `decode` (app de escritorio en Mac): el WebKit de macOS acelera y frena el audio que pasa de
+ * un <audio> a Web Audio. Ahí las canciones se decodifican enteras y suenan con un
+ * AudioBufferSourceNode (velocidad exacta, con ecualizador); las radios van por la vía directa.
  */
 import { Emitter } from "./emitter";
 import { EQ_BANDS, type EqState } from "./eq";
@@ -23,6 +27,9 @@ type Events = {
 };
 
 const RECONNECT_TRIES = 3;
+/** Más allá de esto (mezclas muy largas) no se decodifica entero: ocuparía demasiada memoria. */
+const MAX_DECODE_SECONDS = 25 * 60;
+const MAX_DECODE_BYTES = 120 * 1024 * 1024;
 
 export class AudioEngine extends Emitter<Events> {
   readonly graphEl: HTMLAudioElement;
@@ -46,6 +53,19 @@ export class AudioEngine extends Emitter<Events> {
   private eq?: EqState;
   private balance = 0;
 
+  /** Ver comentario del archivo. */
+  decode = false;
+  private bufGain?: GainNode;
+  private buf?: AudioBuffer;
+  private bufUrl = "";
+  private bufNode?: AudioBufferSourceNode;
+  /** Posición (s) donde empezó a sonar el nodo actual y hora del contexto en ese momento. */
+  private bufOffset = 0;
+  private bufStartedAt = 0;
+  private bufTimer = 0;
+  /** true mientras suena una canción decodificada (en vez de un <audio>). */
+  private buffered = false;
+
   constructor() {
     super();
     this.graphEl = this.makeEl(true);
@@ -54,14 +74,19 @@ export class AudioEngine extends Emitter<Events> {
   }
 
   get usingGraph(): boolean {
-    return this.el === this.graphEl && !!this.ctx;
+    return (this.buffered || this.el === this.graphEl) && !!this.ctx;
   }
 
   get currentTime(): number {
+    if (this.buffered) {
+      const t = this.bufNode && this.ctx ? this.bufOffset + (this.ctx.currentTime - this.bufStartedAt) : this.bufOffset;
+      return Math.max(0, Math.min(t, this.buf?.duration ?? t));
+    }
     return this.el.currentTime || 0;
   }
 
   get duration(): number {
+    if (this.buffered) return this.buf?.duration ?? 0;
     const d = this.el.duration;
     return Number.isFinite(d) ? d : 0;
   }
@@ -124,6 +149,9 @@ export class AudioEngine extends Emitter<Events> {
       const ctx = new AC({ latencyHint: "playback" });
       const source = ctx.createMediaElementSource(this.graphEl);
       const preamp = ctx.createGain();
+      const bufGain = ctx.createGain();
+      bufGain.gain.value = this.volume;
+      bufGain.connect(preamp);
       const filters = EQ_BANDS.map((f, i) => {
         const b = ctx.createBiquadFilter();
         b.type = i === 0 ? "lowshelf" : i === EQ_BANDS.length - 1 ? "highshelf" : "peaking";
@@ -139,6 +167,7 @@ export class AudioEngine extends Emitter<Events> {
       for (const f of filters) node = node.connect(f);
       node.connect(panner).connect(analyser).connect(ctx.destination);
       this.ctx = ctx;
+      this.bufGain = bufGain;
       this.preamp = preamp;
       this.filters = filters;
       this.panner = panner;
@@ -164,11 +193,36 @@ export class AudioEngine extends Emitter<Events> {
    * `direct` es la dirección original de una radio cuando `src` pasa por un intermediario (app de
    * escritorio): si el intermediario falla, se intenta directo sin Web Audio.
    */
-  async load(src: string, live: boolean, direct = src): Promise<boolean> {
+  async load(src: string, live: boolean, direct = src, sizeHint = 0, durationHint = 0): Promise<boolean> {
     const token = ++this.token;
     this.unload();
+    if (this.decode && live) {
+      // Mac: las radios suenan directo (por Web Audio cambiarían de velocidad).
+      this.corsBlocked.add(this.routeKey(direct));
+    }
     const blocked = live && this.corsBlocked.has(this.routeKey(direct));
     if (blocked) src = direct;
+    if (this.decode && !live) {
+      const small = (!sizeHint || sizeHint <= MAX_DECODE_BYTES) && (!durationHint || durationHint <= MAX_DECODE_SECONDS);
+      if (small && !this.compat && this.ensureGraph()) {
+        this.src = src;
+        this.live = false;
+        this.reconnects = 0;
+        this.setState("loading");
+        const ok = await this.loadBuffer(src, token);
+        if (ok || token !== this.token) return ok;
+      }
+      // Muy larga o no se pudo decodificar: suena directo, sin ecualizador.
+      this.unload();
+      this.src = src;
+      this.live = false;
+      this.el = this.plainEl;
+      this.emit("route", false);
+      this.setState("loading");
+      const ok = await this.start(this.el, src, token);
+      if (!ok && token === this.token && this.state !== "paused") this.fail("No se pudo reproducir este archivo");
+      return ok;
+    }
     this.src = src;
     this.live = live;
     this.reconnects = 0;
@@ -194,6 +248,92 @@ export class AudioEngine extends Emitter<Events> {
       this.fail(live ? "No se pudo conectar con la emisora" : "No se pudo reproducir este archivo");
     }
     return false;
+  }
+
+  // ---------------------------------------------------------------------------
+  // Canciones decodificadas (modo `decode`)
+  // ---------------------------------------------------------------------------
+
+  private async loadBuffer(src: string, token: number): Promise<boolean> {
+    const ctx = this.ctx!;
+    try {
+      if (this.bufUrl !== src || !this.buf) {
+        this.buf = undefined;
+        this.bufUrl = "";
+        const res = await fetch(src);
+        if (!res.ok) throw new Error(String(res.status));
+        const data = await res.arrayBuffer();
+        if (token !== this.token) return false;
+        const buf = await new Promise<AudioBuffer>((resolve, reject) => {
+          // Forma con callbacks: la única que entiende el WebKit de Mac antiguos.
+          const pr = ctx.decodeAudioData(data, resolve, reject);
+          pr?.catch?.(reject);
+        });
+        if (token !== this.token) return false;
+        this.buf = buf;
+        this.bufUrl = src;
+      }
+      this.buffered = true;
+      this.el = this.graphEl;
+      this.emit("route", true);
+      this.emit("duration", this.buf.duration);
+      this.bufOffset = 0;
+      return await this.startBuffer(token);
+    } catch (e) {
+      console.warn("No se pudo decodificar", e);
+      this.buffered = false;
+      return false;
+    }
+  }
+
+  private async startBuffer(token: number): Promise<boolean> {
+    const ctx = this.ctx!;
+    if (ctx.state !== "running") await ctx.resume().catch(() => {});
+    if (token !== this.token || !this.buf) return false;
+    if (ctx.state !== "running") {
+      this.setState("paused");
+      return false;
+    }
+    this.stopNode();
+    const node = ctx.createBufferSource();
+    node.buffer = this.buf;
+    node.connect(this.bufGain!);
+    node.onended = () => {
+      if (node !== this.bufNode) return;
+      this.bufNode = undefined;
+      this.bufOffset = this.buf?.duration ?? 0;
+      clearInterval(this.bufTimer);
+      this.setState("stopped");
+      this.emit("time", this.bufOffset);
+      this.emit("ended", undefined);
+    };
+    const at = Math.max(0, Math.min(this.bufOffset, this.buf.duration - 0.05));
+    node.start(0, at);
+    this.bufNode = node;
+    this.bufOffset = at;
+    this.bufStartedAt = ctx.currentTime;
+    clearInterval(this.bufTimer);
+    this.bufTimer = window.setInterval(() => this.emit("time", this.currentTime), 250);
+    this.reconnects = 0;
+    this.setState("playing");
+    this.emit("time", at);
+    return true;
+  }
+
+  /** Detiene el nodo actual sin disparar "ended". */
+  private stopNode(): void {
+    const n = this.bufNode;
+    this.bufNode = undefined;
+    clearInterval(this.bufTimer);
+    if (n) {
+      n.onended = null;
+      try {
+        n.stop();
+      } catch {
+        /* ya estaba detenido */
+      }
+      n.disconnect();
+    }
   }
 
   private async start(el: HTMLAudioElement, src: string, token: number): Promise<boolean> {
@@ -235,6 +375,16 @@ export class AudioEngine extends Emitter<Events> {
 
   async play(): Promise<void> {
     if (!this.src) return;
+    if (this.decode && !this.live && !this.buffered && this.el !== this.plainEl) {
+      // Se pausó mientras se decodificaba: se vuelve a cargar.
+      await this.load(this.src, false);
+      return;
+    }
+    if (this.buffered && this.buf && (this.state === "paused" || this.state === "stopped")) {
+      if (this.state === "stopped") this.bufOffset = 0;
+      await this.startBuffer(this.token);
+      return;
+    }
     if (this.state === "error" || this.state === "stopped") {
       await this.load(this.src, this.live);
       return;
@@ -253,6 +403,18 @@ export class AudioEngine extends Emitter<Events> {
   }
 
   pause(): void {
+    if (this.decode && !this.live && !this.buffered && this.state === "loading" && this.el !== this.plainEl) {
+      this.token++;
+      this.setState("paused");
+      return;
+    }
+    if (this.buffered && (this.state === "playing" || this.state === "loading")) {
+      this.bufOffset = this.currentTime;
+      this.stopNode();
+      this.setState("paused");
+      this.emit("time", this.bufOffset);
+      return;
+    }
     if (this.state === "playing" || this.state === "loading") {
       this.el.pause();
       this.setState("paused");
@@ -267,7 +429,11 @@ export class AudioEngine extends Emitter<Events> {
 
   stop(): void {
     this.token++;
-    this.unload();
+    if (this.buffered) {
+      // Se conserva la canción decodificada para volver a darle play sin esperar.
+      this.stopNode();
+      this.bufOffset = 0;
+    } else this.unload();
     this.setState("stopped");
     this.emit("time", 0);
   }
@@ -275,17 +441,29 @@ export class AudioEngine extends Emitter<Events> {
   /** Olvida la fuente (tras cerrar una pista). */
   clear(): void {
     this.stop();
+    this.unload();
+    this.buf = undefined;
+    this.bufUrl = "";
     this.src = "";
   }
 
   seek(t: number): void {
     if (this.live || !Number.isFinite(t)) return;
+    if (this.buffered && this.buf) {
+      this.bufOffset = Math.max(0, Math.min(t, this.buf.duration - 0.25));
+      if (this.bufNode) this.startBuffer(this.token);
+      else this.emit("time", this.bufOffset);
+      return;
+    }
     const d = this.duration;
     this.el.currentTime = Math.max(0, d ? Math.min(t, d - 0.25) : t);
     this.emit("time", this.el.currentTime);
   }
 
   private unload(): void {
+    this.stopNode();
+    this.buffered = false;
+    this.bufOffset = 0;
     for (const el of [this.graphEl, this.plainEl]) {
       el.pause();
       if (el.hasAttribute("src")) {
@@ -299,6 +477,7 @@ export class AudioEngine extends Emitter<Events> {
     this.volume = Math.max(0, Math.min(1, v));
     this.graphEl.volume = this.volume;
     this.plainEl.volume = this.volume;
+    if (this.bufGain && this.ctx) this.bufGain.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.02);
   }
 
   setBalance(b: number): void {
