@@ -93,7 +93,7 @@ function mountLibrary(p: Player) {
   const vl = new VirtualList<Track>(box, (t, i) => {
     const cur = p.isPlayingItem({ trackId: t.id }) ? " cur" : "";
     const sub = [t.artist, t.album].filter(Boolean).join(" · ");
-    const imported = t.source === "idb" || t.source === "mem";
+    const imported = t.source === "idb" || t.source === "mem" || (t.source === "desktop" && !t.rootId);
     return `<div class="row${cur}" data-k="${esc(t.id)}">
       <span class="n">${i + 1}.</span>
       <span class="t"><span class="ti">${esc(t.title)}</span><span class="ar">${esc(sub)}</span></span>
@@ -149,6 +149,15 @@ function mountLibrary(p: Player) {
       }
     },
     files: async () => {
+      if (isDesktop) {
+        try {
+          const r = await L.addDesktopFiles();
+          if (r.added || r.skipped) toast(`${r.added} canciones agregadas${r.skipped ? ` (${r.skipped} ya estaban o no son audio)` : ""}`);
+        } catch (e) {
+          toast(`No se pudieron agregar: ${(e as Error)?.message ?? e}`, 6000);
+        }
+        return;
+      }
       const files = await pickFiles(fileAudio);
       if (files.length) importFiles(files);
     },
@@ -226,6 +235,10 @@ function mountLibrary(p: Player) {
     if (L.progress) return `<div class="empty">Buscando canciones…</div>`;
     if (isNative) {
       return `<div class="empty"><h4>Tu música del teléfono</h4>Toca el botón para cargar las canciones guardadas en tu teléfono (MP3 y otros formatos). La primera vez Android te pedirá permiso para leer tu música.<br><button class="btn-t primary" data-do="native">📱 Buscar música en el teléfono</button></div>`;
+    }
+    if (canPickFolder && L.roots.length) {
+      const names = L.roots.map((r) => `«${esc(r.name)}»`).join(", ");
+      return `<div class="empty"><h4>No encontré canciones</h4>Revisé ${names} (con sus subcarpetas) y no hay archivos de audio (MP3, WAV, M4A, FLAC, OGG). Elige la carpeta donde tienes tu música, o elige los archivos uno por uno.<br><button class="btn-t primary" data-do="folder">📁 Elegir otra carpeta</button><button class="btn-t" data-do="files">＋ Elegir archivos</button></div>`;
     }
     if (canPickFolder) {
       return `<div class="empty"><h4>Conecta tu carpeta de Música</h4>Elige tu carpeta <b>Música</b> (o <b>Music</b>) y VirtualNamp leerá tus MP3 directamente de ahí, sin copiarlos. Se incluyen las subcarpetas.${isDesktop ? "" : " La próxima vez que abras la app solo tendrás que confirmar el permiso."}<br><button class="btn-t primary" data-do="folder">📁 Conectar carpeta de Música</button><button class="btn-t" data-do="files">＋ Elegir archivos sueltos</button></div>`;

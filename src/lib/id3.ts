@@ -369,3 +369,31 @@ function readVbrHeader(b: Uint8Array, o: number, h: FrameHeader): { frames: numb
   }
   return null;
 }
+
+/** Duración y formato de un WAV (PCM) leyendo sus cabeceras "fmt " y "data". */
+export async function readWavMeta(src: ByteSource): Promise<AudioMeta> {
+  const b = await read(src, 0, 64 * 1024);
+  const dv = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  const tag = (o: number) => String.fromCharCode(b[o], b[o + 1], b[o + 2], b[o + 3]);
+  if (b.length < 12 || tag(0) !== "RIFF" || tag(8) !== "WAVE") return {};
+  let o = 12;
+  let rate = 0;
+  let channels = 0;
+  let byteRate = 0;
+  while (o + 8 <= b.length) {
+    const id = tag(o);
+    const size = dv.getUint32(o + 4, true);
+    if (id === "fmt " && o + 24 <= b.length) {
+      channels = dv.getUint16(o + 10, true);
+      rate = dv.getUint32(o + 12, true);
+      byteRate = dv.getUint32(o + 16, true);
+    } else if (id === "data") {
+      // Algunos programas dejan el tamaño en 0 o 0xFFFFFFFF: se usa lo que queda del archivo.
+      const bytes = size > 0 && size !== 0xffffffff ? Math.min(size, src.size - o - 8) : src.size - o - 8;
+      if (!byteRate) return {};
+      return { duration: bytes / byteRate, sampleRate: rate, channels, bitrate: Math.round((byteRate * 8) / 1000) };
+    }
+    o += 8 + size + (size & 1);
+  }
+  return {};
+}

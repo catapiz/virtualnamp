@@ -44,6 +44,31 @@ export async function pickFolder(defaultPath?: string): Promise<string | null> {
   return typeof r === "string" ? r : null;
 }
 
+const AUDIO_EXTENSIONS = ["mp3", "m4a", "aac", "ogg", "oga", "opus", "flac", "wav", "weba", "webm"];
+
+/** Selector nativo de archivos de audio (varios a la vez). */
+export async function pickAudioFiles(defaultPath?: string): Promise<string[]> {
+  const r = await open({
+    multiple: true,
+    defaultPath,
+    title: "Elige tus canciones",
+    filters: [{ name: "Audio", extensions: AUDIO_EXTENSIONS }],
+  });
+  if (!r) return [];
+  return Array.isArray(r) ? r : [r];
+}
+
+export interface PickedFile {
+  /** Ruta absoluta. */
+  path: string;
+  size: number;
+  mtime: number;
+}
+
+export function statFiles(paths: string[]): Promise<PickedFile[]> {
+  return invoke<PickedFile[]>("stat_files", { paths });
+}
+
 export function scanDir(path: string): Promise<DesktopFile[]> {
   return invoke<DesktopFile[]>("scan_dir", { path });
 }

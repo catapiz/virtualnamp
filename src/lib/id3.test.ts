@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { id3v2Length, parseFrameHeader, parseId3v1, parseId3v2, parseMpegInfo, readMeta, type ByteSource } from "./id3";
+import { id3v2Length, parseFrameHeader, parseId3v1, parseId3v2, parseMpegInfo, readMeta, readWavMeta, type ByteSource } from "./id3";
 
 const fixture = (name: string) => new Uint8Array(readFileSync(new URL(`./__fixtures__/${name}`, import.meta.url)));
 
@@ -162,5 +162,43 @@ describe("archivos reales (generados con ffmpeg/LAME)", () => {
     expect(m.channels).toBe(2);
     expect(m.duration).toBeGreaterThan(3.9);
     expect(m.duration).toBeLessThan(4.2);
+  });
+});
+
+describe("WAV", () => {
+  function wav(rate: number, channels: number, seconds: number, extra = 0): Uint8Array {
+    const data = rate * channels * 2 * seconds;
+    const b = new Uint8Array(44 + extra + data);
+    const dv = new DataView(b.buffer);
+    const put = (o: number, s: string) => [...s].forEach((c, i) => (b[o + i] = c.charCodeAt(0)));
+    put(0, "RIFF");
+    dv.setUint32(4, b.length - 8, true);
+    put(8, "WAVE");
+    put(12, "fmt ");
+    dv.setUint32(16, 16 + extra, true);
+    dv.setUint16(20, 1, true);
+    dv.setUint16(22, channels, true);
+    dv.setUint32(24, rate, true);
+    dv.setUint32(28, rate * channels * 2, true);
+    dv.setUint16(32, channels * 2, true);
+    dv.setUint16(34, 16, true);
+    put(36 + extra, "data");
+    dv.setUint32(40 + extra, data, true);
+    return b;
+  }
+  const src = (b: Uint8Array): ByteSource => new Blob([b as BlobPart]);
+
+  it("lee duración, frecuencia y canales", async () => {
+    const m = await readWavMeta(src(wav(44100, 2, 3)));
+    expect(m.duration).toBeCloseTo(3, 5);
+    expect(m.sampleRate).toBe(44100);
+    expect(m.channels).toBe(2);
+    expect(m.bitrate).toBe(1411);
+  });
+
+  it("acepta cabecera fmt extendida y rechaza lo que no es WAV", async () => {
+    const m = await readWavMeta(src(wav(22050, 1, 2, 2)));
+    expect(m.duration).toBeCloseTo(2, 5);
+    expect(await readWavMeta(src(new Uint8Array(100)))).toEqual({});
   });
 });

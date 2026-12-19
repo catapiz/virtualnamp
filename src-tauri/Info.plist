@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSDesktopFolderUsageDescription</key>
+  <string>VirtualNamp lee las canciones que tengas en el Escritorio para reproducirlas.</string>
+  <key>NSDocumentsFolderUsageDescription</key>
+  <string>VirtualNamp lee las canciones que tengas en Documentos para reproducirlas.</string>
+  <key>NSDownloadsFolderUsageDescription</key>
+  <string>VirtualNamp lee las canciones que tengas en Descargas para reproducirlas.</string>
+  <key>NSRemovableVolumesUsageDescription</key>
+  <string>VirtualNamp lee las canciones de tus discos y memorias USB para reproducirlas.</string>
+  <key>NSNetworkVolumesUsageDescription</key>
+  <string>VirtualNamp lee las canciones de tus carpetas de red para reproducirlas.</string>
+  <key>NSAppTransportSecurity</key>
+  <dict>
+    <key>NSAllowsLocalNetworking</key>
+    <true/>
+  </dict>
+</dict>
+</plist>

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-music-dir"
+description = "Enables the music_dir command without any pre-configured scope."
+commands.allow = ["music_dir"]
+
+[[permission]]
+identifier = "deny-music-dir"
+description = "Denies the music_dir command without any pre-configured scope."
+commands.deny = ["music_dir"]

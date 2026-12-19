@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-stat-files"
+description = "Enables the stat_files command without any pre-configured scope."
+commands.allow = ["stat_files"]
+
+[[permission]]
+identifier = "deny-stat-files"
+description = "Denies the stat_files command without any pre-configured scope."
+commands.deny = ["stat_files"]

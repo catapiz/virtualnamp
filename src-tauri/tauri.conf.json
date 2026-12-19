@@ -10,25 +10,19 @@
     "beforeBuildCommand": "npm run build"
   },
   "app": {
-    "windows": [
-      {
-        "label": "main",
-        "title": "VirtualNamp",
-        "width": 1180,
-        "height": 760,
-        "minWidth": 380,
-        "minHeight": 520,
-        "backgroundColor": "#0d0f14",
-        "dragDropEnabled": false
-      }
-    ],
+    "windows": [],
     "security": {
       "csp": null
     }
   },
   "bundle": {
     "active": true,
-    "targets": ["deb", "appimage", "app", "dmg"],
+    "targets": [
+      "deb",
+      "appimage",
+      "app",
+      "dmg"
+    ],
     "category": "Music",
     "shortDescription": "Reproductor de MP3 y radios por internet",
     "longDescription": "Reproduce los MP3 de tu carpeta de Música y tus radios favoritas, con ecualizador de 10 bandas, visualizador y listas de reproducción.",
@@ -45,7 +39,10 @@
     },
     "linux": {
       "deb": {
-        "depends": ["gstreamer1.0-plugins-good", "gstreamer1.0-libav"]
+        "depends": [
+          "gstreamer1.0-plugins-good",
+          "gstreamer1.0-libav"
+        ]
       }
     }
   }

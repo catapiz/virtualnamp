@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-allow-roots"
+description = "Enables the allow_roots command without any pre-configured scope."
+commands.allow = ["allow_roots"]
+
+[[permission]]
+identifier = "deny-allow-roots"
+description = "Denies the allow_roots command without any pre-configured scope."
+commands.deny = ["allow_roots"]

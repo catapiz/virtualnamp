@@ -1,10 +1,14 @@
 //! VirtualNamp de escritorio (Mac y Linux).
 //!
 //! La interfaz es la misma app web. Este lado nativo agrega lo que el navegador no puede hacer:
-//! - Leer las carpetas de música del computador (sin copiarlas).
-//! - Un servidor local (solo 127.0.0.1, con una clave aleatoria por sesión) que entrega los MP3 con
-//!   soporte de saltos (Range) y retransmite las emisoras de radio. Así todas las emisoras suenan,
-//!   incluidas las que solo usan http:// o no permiten CORS, y el ecualizador funciona con todas.
+//! - Leer las carpetas y archivos de música del computador (sin copiarlos).
+//! - Un servidor local (solo 127.0.0.1) que entrega la propia interfaz, los archivos de audio (con
+//!   soporte de saltos, Range) y retransmite las emisoras de radio. Archivos y radios exigen una
+//!   clave aleatoria por sesión.
+//!
+//! La ventana carga la interfaz desde ese mismo servidor (http://127.0.0.1:puerto) y no desde
+//! tauri://: así el WebKit de los Mac antiguos no bloquea las canciones como "contenido mixto", y
+//! todas las emisoras suenan (también las http:// y las que no permiten CORS), con ecualizador.
 
 use std::collections::HashSet;
 use std::fs::File;
@@ -14,12 +18,16 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, UNIX_EPOCH};
 
 use serde::Serialize;
-use tauri::Manager;
+use tauri::webview::Color;
+use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
 use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
 
 const AUDIO_EXT: &[&str] = &["mp3", "m4a", "aac", "ogg", "oga", "opus", "flac", "wav", "weba", "webm"];
 const MAX_DEPTH: usize = 16;
 const MAX_FILES: usize = 100_000;
+/// Puerto fijo: el navegador interno guarda los datos (biblioteca, radios, ajustes) por origen,
+/// así que debe ser el mismo cada vez. Si está ocupado se prueban los siguientes.
+const PREFERRED_PORT: u16 = 47913;
 
 type Roots = Arc<Mutex<HashSet<PathBuf>>>;
 type Body = Box<dyn Read + Send>;
@@ -34,6 +42,14 @@ struct AppState {
 struct ServerInfo {
     port: u16,
     token: String,
+}
+
+#[derive(Serialize)]
+struct PickedFile {
+    /// Ruta absoluta.
+    path: String,
+    size: u64,
+    mtime: u64,
 }
 
 #[derive(Serialize)]
@@ -68,6 +84,31 @@ fn allow_roots(paths: Vec<String>, state: tauri::State<'_, AppState>) {
     }
 }
 
+/// Datos de archivos sueltos elegidos con el selector (y los autoriza para reproducirlos).
+#[tauri::command]
+fn stat_files(paths: Vec<String>, state: tauri::State<'_, AppState>) -> Vec<PickedFile> {
+    let mut roots = state.roots.lock().unwrap();
+    let mut out = Vec::new();
+    for p in paths {
+        let Ok(c) = Path::new(&p).canonicalize() else { continue };
+        let Ok(meta) = c.metadata() else { continue };
+        if !meta.is_file() || !is_audio(&c) {
+            continue;
+        }
+        roots.insert(c.clone());
+        out.push(PickedFile { path: c.to_string_lossy().into_owned(), size: meta.len(), mtime: mtime_ms(&meta) });
+    }
+    out
+}
+
+fn mtime_ms(meta: &std::fs::Metadata) -> u64 {
+    meta.modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
 /// Lista los archivos de audio de una carpeta (y subcarpetas) y la autoriza.
 #[tauri::command]
 async fn scan_dir(path: String, state: tauri::State<'_, AppState>) -> Result<Vec<FileEntry>, String> {
@@ -76,6 +117,16 @@ async fn scan_dir(path: String, state: tauri::State<'_, AppState>) -> Result<Vec
         .map_err(|_| format!("No se encontró la carpeta «{path}»"))?;
     if !root.is_dir() {
         return Err(format!("«{path}» no es una carpeta"));
+    }
+    if let Err(e) = std::fs::read_dir(&root) {
+        return Err(if e.kind() == std::io::ErrorKind::PermissionDenied {
+            format!(
+                "El sistema no deja leer «{path}». En Mac: Ajustes del Sistema → Privacidad y seguridad → \
+                 Archivos y carpetas (o Acceso total al disco) → activa VirtualNamp"
+            )
+        } else {
+            format!("No se pudo leer «{path}»: {e}")
+        });
     }
     state.roots.lock().unwrap().insert(root.clone());
     tauri::async_runtime::spawn_blocking(move || {
@@ -102,13 +153,7 @@ fn walk(dir: &Path, prefix: &str, depth: usize, out: &mut Vec<FileEntry>) {
         if meta.is_dir() {
             walk(&entry.path(), &format!("{prefix}{name}/"), depth + 1, out);
         } else if meta.is_file() && is_audio(&entry.path()) {
-            let mtime = meta
-                .modified()
-                .ok()
-                .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-                .map(|d| d.as_millis() as u64)
-                .unwrap_or(0);
-            out.push(FileEntry { path: format!("{prefix}{name}"), size: meta.len(), mtime });
+            out.push(FileEntry { path: format!("{prefix}{name}"), size: meta.len(), mtime: mtime_ms(&meta) });
         }
     }
 }
@@ -163,8 +208,17 @@ fn text(code: u16, msg: &str) -> Response<Body> {
     cors(r)
 }
 
-fn start_server(roots: Roots, token: String) -> std::io::Result<u16> {
-    let server = Server::http("127.0.0.1:0").map_err(|e| std::io::Error::other(e.to_string()))?;
+fn bind() -> std::io::Result<Server> {
+    for port in PREFERRED_PORT..PREFERRED_PORT + 10 {
+        if let Ok(s) = Server::http(("127.0.0.1", port)) {
+            return Ok(s);
+        }
+    }
+    Server::http("127.0.0.1:0").map_err(|e| std::io::Error::other(e.to_string()))
+}
+
+fn start_server(app: AppHandle, roots: Roots, token: String) -> std::io::Result<u16> {
+    let server = bind()?;
     let port = server.server_addr().to_ip().map(|a| a.port()).unwrap_or(0);
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_connect(Some(Duration::from_secs(10)))
@@ -179,13 +233,14 @@ fn start_server(roots: Roots, token: String) -> std::io::Result<u16> {
             let roots = roots.clone();
             let token = token.clone();
             let agent = agent.clone();
-            std::thread::spawn(move || handle(req, &roots, &token, &agent));
+            let app = app.clone();
+            std::thread::spawn(move || handle(req, &app, &roots, &token, &agent));
         }
     });
     Ok(port)
 }
 
-fn handle(req: Request, roots: &Roots, token: &str, agent: &ureq::Agent) {
+fn handle(req: Request, app: &AppHandle, roots: &Roots, token: &str, agent: &ureq::Agent) {
     if *req.method() == Method::Options {
         let mut r = text(204, "");
         r.add_header(header("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS"));
@@ -199,16 +254,30 @@ fn handle(req: Request, roots: &Roots, token: &str, agent: &ureq::Agent) {
         return;
     };
     let q = |k: &str| url.query_pairs().find(|(n, _)| n == k).map(|(_, v)| v.into_owned());
+    let path = url.path();
+    if path != "/file" && path != "/radio" {
+        let _ = req.respond(serve_asset(app, path));
+        return;
+    }
     if q("t").as_deref() != Some(token) {
         let _ = req.respond(text(403, "Sin permiso"));
         return;
     }
-    let resp = match url.path() {
-        "/file" => serve_file(&req, q("p"), roots),
-        "/radio" => serve_radio(q("u"), agent),
-        _ => text(404, "No existe"),
-    };
+    let resp = if path == "/file" { serve_file(&req, q("p"), roots) } else { serve_radio(q("u"), agent) };
     let _ = req.respond(resp);
+}
+
+/// Archivos de la interfaz (index.html, JS, CSS, iconos), incluidos dentro del programa.
+fn serve_asset(app: &AppHandle, path: &str) -> Response<Body> {
+    let Some(asset) = app.asset_resolver().get(path.to_string()) else { return text(404, "No existe") };
+    let mime = asset.mime_type().to_string();
+    let bytes = asset.bytes().to_vec();
+    let len = bytes.len();
+    let mut r = Response::new(StatusCode(200), vec![], Box::new(std::io::Cursor::new(bytes)) as Body, Some(len), None);
+    r.add_header(header("Content-Type", &mime));
+    r.add_header(header("Cache-Control", "no-cache"));
+    r.add_header(header("X-Content-Type-Options", "nosniff"));
+    r
 }
 
 fn serve_file(req: &Request, p: Option<String>, roots: &Roots) -> Response<Body> {
@@ -310,14 +379,24 @@ fn serve_radio(u: Option<String>, agent: &ureq::Agent) -> Response<Body> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let roots: Roots = Arc::new(Mutex::new(HashSet::new()));
-    let token = random_token();
-    let port = start_server(roots.clone(), token.clone()).expect("no se pudo iniciar el servidor local");
-
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .manage(AppState { port, token, roots })
-        .invoke_handler(tauri::generate_handler![server_info, music_dir, allow_roots, scan_dir])
+        .invoke_handler(tauri::generate_handler![server_info, music_dir, allow_roots, scan_dir, stat_files])
+        .setup(|app| {
+            let roots: Roots = Arc::new(Mutex::new(HashSet::new()));
+            let token = random_token();
+            let port = start_server(app.handle().clone(), roots.clone(), token.clone())?;
+            app.manage(AppState { port, token, roots });
+            let url = format!("http://127.0.0.1:{port}/").parse()?;
+            WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
+                .title("VirtualNamp")
+                .inner_size(1180.0, 760.0)
+                .min_inner_size(380.0, 520.0)
+                .background_color(Color(13, 15, 20, 255))
+                .disable_drag_drop_handler()
+                .build()?;
+            Ok(())
+        })
         .run(tauri::generate_context!())
         .expect("no se pudo abrir VirtualNamp");
 }

@@ -1,3 +1,10 @@
+const COMMANDS: &[&str] = &["server_info", "music_dir", "allow_roots", "scan_dir", "stat_files"];
+
 fn main() {
-    tauri_build::build()
+    // Los comandos propios se declaran para poder permitirlos en capabilities/default.json
+    // (la interfaz se carga desde http://127.0.0.1, que Tauri trata como origen remoto).
+    tauri_build::try_build(
+        tauri_build::Attributes::new().app_manifest(tauri_build::AppManifest::new().commands(COMMANDS)),
+    )
+    .expect("error al preparar la compilación");
 }

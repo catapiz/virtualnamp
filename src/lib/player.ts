@@ -67,6 +67,7 @@ export class Player extends Emitter<PlayerEvents> {
 
   constructor() {
     super();
+    this.library.notify = (m) => this.emit("toast", m);
     const e = this.engine;
     e.setVolume(this.settings.volume);
     e.setBalance(this.settings.balance);

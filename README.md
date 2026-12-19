@@ -58,6 +58,9 @@ sección *Artifacts*:
    - Si dice que la app "está dañada", en la Terminal ejecuta
      `xattr -cr /Applications/VirtualNamp.app` y ábrela de nuevo.
 3. Las siguientes veces se abre normal, desde el Launchpad o el Dock.
+4. Si tus canciones están en **Escritorio, Documentos, Descargas** o en un disco externo, macOS
+   pedirá permiso la primera vez: pulsa **Permitir**. Si lo negaste, actívalo en **Ajustes del
+   Sistema → Privacidad y seguridad → Archivos y carpetas → VirtualNamp**.
 
 ### Linux
 
@@ -71,6 +74,8 @@ sección *Artifacts*:
 
 - La carpeta **Música** se conecta sola la primera vez; con **Conectar otra carpeta** agregas más
   (un disco externo, por ejemplo). No hay que dar permisos cada vez que la abres.
+- **Agregar canciones** abre el selector del sistema para elegir archivos sueltos (MP3, WAV, M4A,
+  FLAC, OGG); se reproducen desde donde están, sin copiarlos.
 - **Todas las emisoras suenan**, también las que solo transmiten por `http://`, y el ecualizador
   y el visualizador funcionan con todas.
 - Tus datos (biblioteca, radios, ajustes) se guardan en el computador, aparte de los del navegador:
@@ -201,5 +206,8 @@ android/                   Proyecto Android (Capacitor)
 - Los archivos de las carpetas del PC nunca se copian ni se suben: solo se guarda el permiso de
   acceso y la lista de canciones (con sus etiquetas) en el navegador.
 - En la app de escritorio, la parte nativa (Rust) lee las carpetas y abre un pequeño servidor solo
-  en `127.0.0.1` con una clave aleatoria en cada inicio. Solo entrega archivos de audio de las
-  carpetas que conectaste y retransmite las radios (por eso suenan todas, con ecualizador).
+  en `127.0.0.1` (puerto 47913) que entrega la interfaz y, con una clave aleatoria en cada inicio,
+  los archivos de audio de las carpetas y archivos que elegiste, además de retransmitir las radios.
+  La ventana carga la interfaz desde ese servidor (no desde `tauri://`): así el WebKit de los Mac
+  antiguos no bloquea las canciones como contenido mixto y todas las emisoras suenan, con
+  ecualizador.

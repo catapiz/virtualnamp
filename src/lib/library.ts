@@ -9,7 +9,7 @@
  */
 import { dbDelete, dbGet, dbGetAll, dbPut, dbPutMany, dbClear } from "./db";
 import { isAudioName, parseFileName, uid } from "./format";
-import { readMeta, type AudioMeta, type ByteSource } from "./id3";
+import { readMeta, readWavMeta, type AudioMeta, type ByteSource } from "./id3";
 import { NampMedia, nativeFileUrl, type NativeTrack } from "./native";
 import * as desk from "./desktop";
 
@@ -35,7 +35,7 @@ export interface Track {
   mtime: number;
   added: number;
   fav?: boolean;
-  /** content:// en Android. */
+  /** content:// en Android; ruta absoluta de un archivo suelto en la app de escritorio. */
   uri?: string;
 }
 
@@ -81,6 +81,8 @@ export class Library {
   private listeners = new Set<() => void>();
   private queue: Promise<unknown> = Promise.resolve();
   private emitTimer = 0;
+  /** Avisos para la persona (errores de lectura, carpeta sin canciones). */
+  notify: (msg: string) => void = () => {};
 
   subscribe(fn: () => void): () => void {
     this.listeners.add(fn);
@@ -109,7 +111,8 @@ export class Library {
     this.roots = roots.sort((a, b) => a.added - b.added).filter((r) => (desk.isDesktop ? !!r.path : !!r.handle));
     if (desk.isDesktop) {
       await desk.initDesktop();
-      await desk.allowRoots(this.roots.map((r) => r.path!)).catch(() => {});
+      const loose = [...this.tracks.values()].filter((t) => t.source === "desktop" && t.uri).map((t) => t.uri!);
+      await desk.allowRoots([...this.roots.map((r) => r.path!), ...loose]).catch(() => {});
       // Primera vez: se conecta sola la carpeta Música del usuario.
       if (!this.roots.length && !(await dbGet<boolean>("kv", "desktopSetup"))) {
         await dbPut("kv", true, "desktopSetup");
@@ -142,7 +145,7 @@ export class Library {
   async addFolder(): Promise<Root | null> {
     if (desk.isDesktop) {
       const dir = await desk.pickFolder(this.roots[0]?.path ?? (await desk.musicDir().catch(() => null)) ?? undefined);
-      return dir ? this.addDesktopRoot(dir, true) : null;
+      return dir ? this.addDesktopRoot(dir, true, true) : null;
     }
     if (!window.showDirectoryPicker) throw new Error("Este navegador no permite elegir carpetas");
     let handle: FileSystemDirectoryHandle;
@@ -168,11 +171,11 @@ export class Library {
     return root;
   }
 
-  private async addDesktopRoot(path: string, scan: boolean): Promise<Root> {
+  private async addDesktopRoot(path: string, scan: boolean, announce = false): Promise<Root> {
     const same = this.roots.find((r) => r.path === path);
     if (same) {
       this.status.set(same.id, "granted");
-      if (scan) this.enqueueScan(same);
+      if (scan) this.enqueueScan(same, announce);
       return same;
     }
     const name = path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || path;
@@ -181,8 +184,39 @@ export class Library {
     this.roots.push(root);
     this.status.set(root.id, "granted");
     this.changed(true);
-    if (scan) this.enqueueScan(root);
+    if (scan) this.enqueueScan(root, announce);
     return root;
+  }
+
+  /** App de escritorio: canciones sueltas elegidas con el selector (no se copian). */
+  async addDesktopFiles(): Promise<{ added: number; skipped: number }> {
+    const paths = await desk.pickAudioFiles((await desk.musicDir().catch(() => null)) ?? undefined);
+    if (!paths.length) return { added: 0, skipped: 0 };
+    const files = await desk.statFiles(paths);
+    this.progress = { label: "Agregando canciones", done: 0, total: files.length };
+    this.changed(true);
+    const have = new Set(this.list.filter((t) => t.source === "desktop").map((t) => t.uri ?? (this.roots.find((r) => r.id === t.rootId)?.path ?? "") + "/" + t.path));
+    const added: Track[] = [];
+    try {
+      await pool(files, 4, async (f) => {
+        if (!have.has(f.path)) {
+          have.add(f.path);
+          const name = f.path.split(/[\\/]/).pop()!;
+          const meta = await safeMeta(new desk.RemoteFile(desk.fileUrl(f.path), f.size), name);
+          const t = buildTrack({ id: `dkf:${f.path}`, source: "desktop", path: name, name, size: f.size, mtime: f.mtime }, meta);
+          t.uri = f.path;
+          this.tracks.set(t.id, t);
+          added.push(t);
+        }
+        this.progress!.done++;
+        this.changed();
+      });
+      await dbPutMany("tracks", added);
+    } finally {
+      this.progress = null;
+      this.changed(true);
+    }
+    return { added: added.length, skipped: paths.length - added.length };
   }
 
   /** Vuelve a pedir permiso (el navegador lo pide tras reiniciar). Llamar desde un clic. */
@@ -221,11 +255,16 @@ export class Library {
     this.changed(true);
   }
 
-  private enqueueScan(root: Root): void {
-    this.queue = this.queue.then(() => this.scanRoot(root)).catch((e) => console.warn("Escaneo", e));
+  private enqueueScan(root: Root, announce = false): void {
+    this.queue = this.queue
+      .then(() => this.scanRoot(root, announce))
+      .catch((e) => {
+        console.warn("Escaneo", e);
+        this.notify(typeof e === "string" ? e : (e as Error)?.message || `No se pudo leer la carpeta «${root.name}»`);
+      });
   }
 
-  private async scanRoot(root: Root): Promise<void> {
+  private async scanRoot(root: Root, announce = false): Promise<void> {
     if (!this.roots.includes(root)) return;
     this.progress = { label: `Buscando música en «${root.name}»`, done: 0, total: 0 };
     this.changed(true);
@@ -296,6 +335,11 @@ export class Library {
     await dbPut("roots", root).catch(() => {});
     this.progress = null;
     this.changed(true);
+    if (!found.length) {
+      this.notify(`No encontré canciones en «${root.name}». Usa «Conectar otra carpeta» para elegir donde tienes tus MP3, o «Agregar canciones» para elegir archivos.`);
+    } else if (announce) {
+      this.notify(`${found.length} canciones en «${root.name}»`);
+    }
   }
 
   // -------------------------------------------------------------------------
@@ -346,7 +390,7 @@ export class Library {
   async removeTracks(ids: string[]): Promise<void> {
     const del = ids.filter((id) => {
       const t = this.tracks.get(id);
-      return t && (t.source === "idb" || t.source === "mem");
+      return t && (t.source === "idb" || t.source === "mem" || (t.source === "desktop" && !t.rootId));
     });
     del.forEach((id) => {
       this.tracks.delete(id);
@@ -398,8 +442,8 @@ export class Library {
   async open(t: Track): Promise<OpenedTrack> {
     if (t.source === "desktop") {
       const root = this.roots.find((r) => r.id === t.rootId);
-      if (!root?.path) throw new Error("La carpeta de esta canción ya no está conectada");
-      const url = desk.fileUrl(desk.joinPath(root.path, t.path));
+      if (!t.uri && !root?.path) throw new Error("La carpeta de esta canción ya no está conectada");
+      const url = desk.fileUrl(t.uri ?? desk.joinPath(root!.path!, t.path));
       return { url, revoke: false, src: new desk.RemoteFile(url, t.size), type: "" };
     }
     const blob = await this.getBlob(t);
@@ -528,9 +572,10 @@ async function requestPerm(h: FileSystemHandle): Promise<RootStatus> {
 }
 
 async function safeMeta(src: ByteSource, name: string, type = ""): Promise<AudioMeta> {
-  if (!/\.mp3$/i.test(name) && type !== "audio/mpeg") return {};
+  const wav = /\.wav$/i.test(name) || /^audio\/(x-)?wav/.test(type);
+  if (!wav && !/\.mp3$/i.test(name) && type !== "audio/mpeg") return {};
   try {
-    return await readMeta(src);
+    return wav ? await readWavMeta(src) : await readMeta(src);
   } catch (e) {
     console.warn("No se pudieron leer las etiquetas de", name, e);
     return {};
