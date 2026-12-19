@@ -1,0 +1,52 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "VirtualNamp",
+  "version": "../package.json",
+  "identifier": "com.virtualnamp.app",
+  "build": {
+    "frontendDist": "../dist",
+    "devUrl": "http://localhost:5173",
+    "beforeDevCommand": "npm run dev",
+    "beforeBuildCommand": "npm run build"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "VirtualNamp",
+        "width": 1180,
+        "height": 760,
+        "minWidth": 380,
+        "minHeight": 520,
+        "backgroundColor": "#0d0f14",
+        "dragDropEnabled": false
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["deb", "appimage", "app", "dmg"],
+    "category": "Music",
+    "shortDescription": "Reproductor de MP3 y radios por internet",
+    "longDescription": "Reproduce los MP3 de tu carpeta de Música y tus radios favoritas, con ecualizador de 10 bandas, visualizador y listas de reproducción.",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/128x128@2x.png",
+      "icons/icon.icns",
+      "icons/icon.png"
+    ],
+    "macOS": {
+      "minimumSystemVersion": "10.15",
+      "signingIdentity": "-"
+    },
+    "linux": {
+      "deb": {
+        "depends": ["gstreamer1.0-plugins-good", "gstreamer1.0-libav"]
+      }
+    }
+  }
+}

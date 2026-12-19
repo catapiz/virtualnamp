@@ -1,0 +1,28 @@
+[package]
+name = "virtualnamp"
+version = "1.1.0"
+description = "Reproductor de MP3 y radios por internet"
+edition = "2021"
+publish = false
+
+[lib]
+name = "virtualnamp_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+tiny_http = "0.12"
+ureq = "3"
+getrandom = "0.3"
+
+[profile.release]
+codegen-units = 1
+lto = true
+opt-level = "s"
+strip = true
+panic = "abort"

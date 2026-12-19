@@ -2,8 +2,9 @@
 
 Reproductor de **tus MP3** y de **tus radios favoritas** con el estilo de los reproductores de
 escritorio clásicos: pantalla LCD con tiempo y título en marquesina, analizador de espectro,
-ecualizador gráfico de 10 bandas y lista de reproducción. Funciona en el **PC** (como app web
-instalable) y en **Android** (como app web instalable o como APK).
+ecualizador gráfico de 10 bandas y lista de reproducción. Funciona como **programa de escritorio
+para Mac y Linux**, en el **navegador** del PC (app web instalable) y en **Android** (app web
+instalable o APK).
 
 ![VirtualNamp en el escritorio](docs/escritorio.png)
 
@@ -31,7 +32,51 @@ instalable) y en **Android** (como app web instalable o como APK).
   **respaldo** de radios, favoritas y ecualizador en un archivo para pasarlos a otro equipo.
 - Funciona **sin conexión** para tu música local. Todo se guarda solo en tu dispositivo.
 
-## Usarla en el PC
+## App de escritorio (Mac y Linux)
+
+Es un programa normal: no necesita navegador, Node.js ni terminal. Pesa unos 3 MB en Linux y usa el
+motor web del propio sistema, así que funciona también en **Mac antiguos (macOS 10.15 Catalina o
+más nuevo)**, con procesador Intel o Apple (M1, M2…).
+
+**Descargar:** en GitHub, pestaña **Actions → VirtualNamp** → la última ejecución en verde →
+sección *Artifacts*:
+
+| Archivo | Para |
+|---------|------|
+| **virtualnamp-mac** | Mac (zip con `VirtualNamp_x.y.z_universal.dmg`) |
+| **virtualnamp-linux** | Linux (zip con el `.deb` y el `.AppImage`) |
+
+### Mac
+
+1. Abre el `.dmg` y arrastra **VirtualNamp** a **Aplicaciones**.
+2. La primera vez, macOS avisa que la app no es de un "desarrollador identificado" (no está firmada
+   con un certificado de Apple de pago):
+   - **macOS 10.15 a 14**: en Aplicaciones, **clic derecho (o Control + clic) sobre VirtualNamp →
+     Abrir → Abrir**.
+   - **macOS 15 o más nuevo**: ábrela una vez (saldrá el aviso), luego ve a **Ajustes del Sistema →
+     Privacidad y seguridad**, baja hasta *VirtualNamp fue bloqueada* y pulsa **Abrir igualmente**.
+   - Si dice que la app "está dañada", en la Terminal ejecuta
+     `xattr -cr /Applications/VirtualNamp.app` y ábrela de nuevo.
+3. Las siguientes veces se abre normal, desde el Launchpad o el Dock.
+
+### Linux
+
+- **Ubuntu, Debian, Linux Mint, Pop!_OS…**: doble clic en el `.deb` (o
+  `sudo apt install ./VirtualNamp_*.deb`). Queda en el menú de aplicaciones.
+- **Cualquier otra distribución**: el `.AppImage` no se instala; dale permiso de ejecución
+  (clic derecho → Propiedades → Permitir ejecutar, o `chmod +x VirtualNamp_*.AppImage`) y ábrelo.
+- Si alguna canción no suena, instala los códecs: `sudo apt install gstreamer1.0-plugins-good gstreamer1.0-libav`.
+
+### Qué cambia frente a la versión web
+
+- La carpeta **Música** se conecta sola la primera vez; con **Conectar otra carpeta** agregas más
+  (un disco externo, por ejemplo). No hay que dar permisos cada vez que la abres.
+- **Todas las emisoras suenan**, también las que solo transmiten por `http://`, y el ecualizador
+  y el visualizador funcionan con todas.
+- Tus datos (biblioteca, radios, ajustes) se guardan en el computador, aparte de los del navegador:
+  para pasarlos usa **Ajustes → Respaldo**.
+
+## Usarla en el navegador del PC
 
 Necesitas **Chrome** o **Edge** (son los que permiten leer una carpeta del disco).
 
@@ -113,9 +158,16 @@ npm run dev        # http://localhost:5173
 | `check` | Tipos + pruebas (lo mismo que CI) |
 | `android:sync` | Compila y copia la web al proyecto Android |
 | `android:open` | Abre el proyecto en Android Studio |
+| `desktop:dev` | App de escritorio en modo desarrollo |
+| `desktop:build` | Compila la app de escritorio para el sistema actual |
 
 Para compilar el APK en tu PC: Android Studio (con SDK 36 y JDK 21), luego
 `npm run android:sync` y `cd android && ./gradlew assembleDebug`.
+
+Para compilar la app de escritorio: [Rust](https://rustup.rs) y, en Linux,
+`sudo apt install libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev libssl-dev`; luego
+`npm run desktop:build`. En Mac hace falta macOS 11 o más nuevo con Xcode para *compilarla*
+(la app ya compilada funciona desde 10.15); lo más simple es usar los archivos que genera GitHub.
 
 ### Estructura
 
@@ -131,7 +183,10 @@ src/lib/radioBrowser.ts    Búsqueda en radio-browser.info con servidores espejo
 src/lib/sequencer.ts       Aleatorio y repetición
 src/lib/mediaSession.ts    Pantalla de bloqueo / notificación / teclas multimedia
 src/ui/*                   Ventanas, listas virtuales, visualizador, ajustes
+src/lib/desktop.ts         Puente con la app de escritorio
 public/sw.js               Funcionamiento sin conexión
+src-tauri/                 App de escritorio (Tauri, Rust)
+  src/lib.rs                 Lee las carpetas de música y sirve canciones y radios por 127.0.0.1
 android/                   Proyecto Android (Capacitor)
   .../NampMediaPlugin.java   Lee la música del teléfono (MediaStore) y conecta la notificación
   .../PlaybackService.java   Servicio en primer plano: música con pantalla apagada y controles
@@ -145,3 +200,6 @@ android/                   Proyecto Android (Capacitor)
   compatible** (reproduce sin Web Audio).
 - Los archivos de las carpetas del PC nunca se copian ni se suben: solo se guarda el permiso de
   acceso y la lista de canciones (con sus etiquetas) en el navegador.
+- En la app de escritorio, la parte nativa (Rust) lee las carpetas y abre un pequeño servidor solo
+  en `127.0.0.1` con una clave aleatoria en cada inicio. Solo entrega archivos de audio de las
+  carpetas que conectaste y retransmite las radios (por eso suenan todas, con ecualizador).

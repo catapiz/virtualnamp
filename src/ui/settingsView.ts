@@ -1,5 +1,6 @@
 /** Pestaña de ajustes. */
 import { formatBytes } from "../lib/format";
+import { isDesktop } from "../lib/desktop";
 import { isNative } from "../lib/native";
 import type { Player } from "../lib/player";
 import type { Theme } from "../lib/settings";
@@ -75,7 +76,7 @@ export function mountSettings(p: Player): () => void {
 
       <fieldset>
         <legend>ACERCA DE</legend>
-        <p>VirtualNamp ${esc(__APP_VERSION__)} · ${isNative ? "app de Android" : "app web"}. Tus datos se guardan solo en este dispositivo. Directorio de radios: radio-browser.info.</p>
+        <p>VirtualNamp ${esc(__APP_VERSION__)} · ${isNative ? "app de Android" : isDesktop ? "app de escritorio" : "app web"}. Tus datos se guardan solo en este dispositivo. Directorio de radios: radio-browser.info.</p>
       </fieldset>`;
 
     if (!isNative) {

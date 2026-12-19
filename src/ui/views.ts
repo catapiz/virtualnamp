@@ -1,6 +1,7 @@
 /** Pestañas de listas: lista de reproducción, música, radios favoritas y búsqueda de radios. */
 import { displayName, fold, formatTime, formatTotal } from "../lib/format";
 import { canPickFolder, type Track } from "../lib/library";
+import { isDesktop } from "../lib/desktop";
 import { isNative } from "../lib/native";
 import type { Player, PlaylistEntry } from "../lib/player";
 import { COUNTRIES, GENRES, searchStations, toStation, type RBStation } from "../lib/radioBrowser";
@@ -193,7 +194,7 @@ function mountLibrary(p: Player) {
       .map((r) => {
         const st = L.status.get(r.id);
         const warn = st !== "granted";
-        return `<span class="chip${warn ? " warn" : ""}" title="${warn ? "Necesita permiso" : "Conectada"}">📁 ${esc(r.name)}${warn ? " ⚠" : ""}<button data-root="${esc(r.id)}" title="Desconectar carpeta" aria-label="Desconectar">✕</button></span>`;
+        return `<span class="chip${warn ? " warn" : ""}" title="${esc(warn ? (r.path ? "No se encontró la carpeta" : "Necesita permiso") : r.path ?? "Conectada")}">📁 ${esc(r.name)}${warn ? " ⚠" : ""}<button data-root="${esc(r.id)}" title="Desconectar carpeta" aria-label="Desconectar">✕</button></span>`;
       })
       .join("");
     sources.innerHTML = btns.join("") + (chips ? `<span class="chips">${chips}</span>` : "");
@@ -227,7 +228,7 @@ function mountLibrary(p: Player) {
       return `<div class="empty"><h4>Tu música del teléfono</h4>Toca el botón para cargar las canciones guardadas en tu teléfono (MP3 y otros formatos). La primera vez Android te pedirá permiso para leer tu música.<br><button class="btn-t primary" data-do="native">📱 Buscar música en el teléfono</button></div>`;
     }
     if (canPickFolder) {
-      return `<div class="empty"><h4>Conecta tu carpeta de Música</h4>Elige tu carpeta <b>Música</b> (o <b>Music</b>) y VirtualNamp leerá tus MP3 directamente de ahí, sin copiarlos. Se incluyen las subcarpetas. La próxima vez que abras la app solo tendrás que confirmar el permiso.<br><button class="btn-t primary" data-do="folder">📁 Conectar carpeta de Música</button><button class="btn-t" data-do="files">＋ Elegir archivos sueltos</button></div>`;
+      return `<div class="empty"><h4>Conecta tu carpeta de Música</h4>Elige tu carpeta <b>Música</b> (o <b>Music</b>) y VirtualNamp leerá tus MP3 directamente de ahí, sin copiarlos. Se incluyen las subcarpetas.${isDesktop ? "" : " La próxima vez que abras la app solo tendrás que confirmar el permiso."}<br><button class="btn-t primary" data-do="folder">📁 Conectar carpeta de Música</button><button class="btn-t" data-do="files">＋ Elegir archivos sueltos</button></div>`;
     }
     return `<div class="empty"><h4>Agrega tus canciones</h4>Toca <b>Agregar canciones</b>, entra a la carpeta <b>Music</b> y selecciona tus MP3 (mantén pulsado uno para elegir varios). ${p.settings.persistImports ? "Se guarda una copia dentro de la app para que sigan aquí la próxima vez." : ""}<br><button class="btn-t primary" data-do="files">＋ Agregar canciones</button></div>`;
   }

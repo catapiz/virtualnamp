@@ -5,13 +5,15 @@
  * - "idb"/"mem": archivos elegidos a mano (Android en el navegador, Firefox, Safari...). "idb" guarda
  *   una copia dentro de la app para que sigan ahí al volver a abrirla; "mem" solo dura la sesión.
  * - "native": canciones del teléfono leídas por la app de Android (MediaStore).
+ * - "desktop": carpetas del computador en la app de escritorio (Mac y Linux).
  */
 import { dbDelete, dbGet, dbGetAll, dbPut, dbPutMany, dbClear } from "./db";
 import { isAudioName, parseFileName, uid } from "./format";
-import { readMeta, type AudioMeta } from "./id3";
+import { readMeta, type AudioMeta, type ByteSource } from "./id3";
 import { NampMedia, nativeFileUrl, type NativeTrack } from "./native";
+import * as desk from "./desktop";
 
-export type TrackSource = "fs" | "idb" | "mem" | "native";
+export type TrackSource = "fs" | "idb" | "mem" | "native" | "desktop";
 
 export interface Track {
   id: string;
@@ -40,7 +42,10 @@ export interface Track {
 export interface Root {
   id: string;
   name: string;
-  handle: FileSystemDirectoryHandle;
+  /** Carpeta elegida en el navegador (Chrome/Edge). */
+  handle?: FileSystemDirectoryHandle;
+  /** Ruta absoluta en la app de escritorio. */
+  path?: string;
   added: number;
   lastScan?: number;
 }
@@ -53,7 +58,17 @@ export interface ScanProgress {
   total: number;
 }
 
-export const canPickFolder = typeof window !== "undefined" && typeof window.showDirectoryPicker === "function" && window.isSecureContext;
+export const canPickFolder =
+  desk.isDesktop || (typeof window !== "undefined" && typeof window.showDirectoryPicker === "function" && window.isSecureContext);
+
+/** Lo necesario para reproducir una canción y leer sus etiquetas. */
+export interface OpenedTrack {
+  url: string;
+  /** La URL es un blob: hay que liberarla al terminar. */
+  revoke: boolean;
+  src: ByteSource;
+  type: string;
+}
 
 export class Library {
   tracks = new Map<string, Track>();
@@ -91,8 +106,18 @@ export class Library {
   async init(): Promise<void> {
     const [tracks, roots] = await Promise.all([dbGetAll<Track>("tracks"), dbGetAll<Root>("roots")]);
     for (const t of tracks) this.tracks.set(t.id, t);
-    this.roots = roots.sort((a, b) => a.added - b.added);
-    for (const r of this.roots) this.status.set(r.id, await queryPerm(r.handle));
+    this.roots = roots.sort((a, b) => a.added - b.added).filter((r) => (desk.isDesktop ? !!r.path : !!r.handle));
+    if (desk.isDesktop) {
+      await desk.initDesktop();
+      await desk.allowRoots(this.roots.map((r) => r.path!)).catch(() => {});
+      // Primera vez: se conecta sola la carpeta Música del usuario.
+      if (!this.roots.length && !(await dbGet<boolean>("kv", "desktopSetup"))) {
+        await dbPut("kv", true, "desktopSetup");
+        const dir = await desk.musicDir().catch(() => null);
+        if (dir) await this.addDesktopRoot(dir, false);
+      }
+    }
+    for (const r of this.roots) this.status.set(r.id, r.path ? "granted" : await queryPerm(r.handle!));
     this.changed(true);
     for (const r of this.roots) if (this.status.get(r.id) === "granted") this.enqueueScan(r);
   }
@@ -115,6 +140,10 @@ export class Library {
 
   /** Abre el selector de carpetas empezando en "Música". */
   async addFolder(): Promise<Root | null> {
+    if (desk.isDesktop) {
+      const dir = await desk.pickFolder(this.roots[0]?.path ?? (await desk.musicDir().catch(() => null)) ?? undefined);
+      return dir ? this.addDesktopRoot(dir, true) : null;
+    }
     if (!window.showDirectoryPicker) throw new Error("Este navegador no permite elegir carpetas");
     let handle: FileSystemDirectoryHandle;
     try {
@@ -124,7 +153,7 @@ export class Library {
       throw e;
     }
     for (const r of this.roots) {
-      if (await r.handle.isSameEntry(handle).catch(() => false)) {
+      if (r.handle && (await r.handle.isSameEntry(handle).catch(() => false))) {
         this.status.set(r.id, "granted");
         this.enqueueScan(r);
         return r;
@@ -139,12 +168,34 @@ export class Library {
     return root;
   }
 
+  private async addDesktopRoot(path: string, scan: boolean): Promise<Root> {
+    const same = this.roots.find((r) => r.path === path);
+    if (same) {
+      this.status.set(same.id, "granted");
+      if (scan) this.enqueueScan(same);
+      return same;
+    }
+    const name = path.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || path;
+    const root: Root = { id: uid(), name, path, added: Date.now() };
+    await dbPut("roots", root);
+    this.roots.push(root);
+    this.status.set(root.id, "granted");
+    this.changed(true);
+    if (scan) this.enqueueScan(root);
+    return root;
+  }
+
   /** Vuelve a pedir permiso (el navegador lo pide tras reiniciar). Llamar desde un clic. */
   async reconnect(rootId?: string): Promise<boolean> {
     const targets = rootId ? this.roots.filter((r) => r.id === rootId) : this.rootsNeedingPermission();
     let all = true;
     for (const r of targets) {
-      const st = await requestPerm(r.handle);
+      if (r.path) {
+        this.status.set(r.id, "granted");
+        this.enqueueScan(r);
+        continue;
+      }
+      const st = await requestPerm(r.handle!);
       this.status.set(r.id, st);
       if (st === "granted") this.enqueueScan(r);
       else all = false;
@@ -178,11 +229,31 @@ export class Library {
     if (!this.roots.includes(root)) return;
     this.progress = { label: `Buscando música en «${root.name}»`, done: 0, total: 0 };
     this.changed(true);
-    const found: Array<{ path: string; handle: FileSystemFileHandle }> = [];
+    const found: Found[] = [];
     try {
-      await walk(root.handle, "", found, 0);
+      if (root.path) {
+        const dir = root.path;
+        for (const f of await desk.scanDir(dir)) {
+          const abs = desk.joinPath(dir, f.path);
+          const name = f.path.split("/").pop()!;
+          found.push({ path: f.path, open: async () => ({ name, size: f.size, mtime: f.mtime, src: new desk.RemoteFile(desk.fileUrl(abs), f.size) }) });
+        }
+      } else {
+        const files: Array<{ path: string; handle: FileSystemFileHandle }> = [];
+        await walk(root.handle!, "", files, 0);
+        for (const { path, handle } of files) {
+          found.push({
+            path,
+            handle,
+            open: async () => {
+              const file = await handle.getFile();
+              return { name: file.name, size: file.size, mtime: file.lastModified, src: file, type: file.type };
+            },
+          });
+        }
+      }
     } catch (e) {
-      this.status.set(root.id, (await queryPerm(root.handle)) === "granted" ? "error" : "prompt");
+      this.status.set(root.id, root.handle && (await queryPerm(root.handle)) !== "granted" ? "prompt" : "error");
       this.progress = null;
       this.changed(true);
       throw e;
@@ -193,16 +264,17 @@ export class Library {
     this.progress = { label: `Leyendo etiquetas de «${root.name}»`, done: 0, total: found.length };
     this.changed(true);
 
-    await pool(found, 4, async ({ path, handle }) => {
-      const id = `fs:${root.id}:${path}`;
+    const source: TrackSource = root.path ? "desktop" : "fs";
+    await pool(found, 4, async ({ path, handle, open }) => {
+      const id = `${source === "desktop" ? "dk" : "fs"}:${root.id}:${path}`;
       seen.add(id);
-      this.fileHandles.set(id, handle);
+      if (handle) this.fileHandles.set(id, handle);
       try {
-        const file = await handle.getFile();
+        const file = await open();
         const old = prev.get(id);
-        if (!old || old.size !== file.size || old.mtime !== file.lastModified) {
-          const meta = await safeMeta(file);
-          const t = buildTrack({ id, source: "fs", rootId: root.id, path, name: file.name, size: file.size, mtime: file.lastModified }, meta, old);
+        if (!old || old.size !== file.size || old.mtime !== file.mtime) {
+          const meta = await safeMeta(file.src, file.name, file.type);
+          const t = buildTrack({ id, source, rootId: root.id, path, name: file.name, size: file.size, mtime: file.mtime }, meta, old);
           this.tracks.set(id, t);
           pending.push(t);
         }
@@ -252,7 +324,7 @@ export class Library {
       try {
         if (persist) await dbPut("blobs", f, id);
         else this.memFiles.set(id, f);
-        const meta = await safeMeta(f);
+        const meta = await safeMeta(f, f.name, f.type);
         const t = buildTrack({ id, source: persist ? "idb" : "mem", path, name: f.name, size: f.size, mtime: f.lastModified }, meta);
         this.tracks.set(id, t);
         if (persist) await dbPut("tracks", t);
@@ -322,9 +394,22 @@ export class Library {
   // Lectura
   // -------------------------------------------------------------------------
 
-  /** Devuelve el archivo para reproducirlo (puede pedir permiso: llamar desde un clic si es posible). */
-  async getBlob(t: Track): Promise<Blob> {
+  /** Prepara la canción para reproducirla (puede pedir permiso: llamar desde un clic si es posible). */
+  async open(t: Track): Promise<OpenedTrack> {
+    if (t.source === "desktop") {
+      const root = this.roots.find((r) => r.id === t.rootId);
+      if (!root?.path) throw new Error("La carpeta de esta canción ya no está conectada");
+      const url = desk.fileUrl(desk.joinPath(root.path, t.path));
+      return { url, revoke: false, src: new desk.RemoteFile(url, t.size), type: "" };
+    }
+    const blob = await this.getBlob(t);
+    return { url: URL.createObjectURL(blob), revoke: true, src: blob, type: blob.type };
+  }
+
+  private async getBlob(t: Track): Promise<Blob> {
     switch (t.source) {
+      case "desktop":
+        throw new Error("Usa open() para las canciones del computador");
       case "idb": {
         const b = await dbGet<Blob>("blobs", t.id);
         if (!b) throw new Error("La copia de esta canción ya no está en la app");
@@ -343,6 +428,7 @@ export class Library {
       case "fs": {
         const root = this.roots.find((r) => r.id === t.rootId);
         if (!root) throw new Error("La carpeta de esta canción ya no está conectada");
+        if (!root.handle) throw new Error("La carpeta de esta canción ya no está conectada");
         if (this.status.get(root.id) !== "granted") {
           const st = await requestPerm(root.handle);
           this.status.set(root.id, st);
@@ -394,6 +480,12 @@ export class Library {
 
 // ---------------------------------------------------------------------------
 
+interface Found {
+  path: string;
+  handle?: FileSystemFileHandle;
+  open(): Promise<{ name: string; size: number; mtime: number; src: ByteSource; type?: string }>;
+}
+
 async function walk(dir: FileSystemDirectoryHandle, prefix: string, out: Array<{ path: string; handle: FileSystemFileHandle }>, depth: number): Promise<void> {
   if (depth > 16) return;
   for await (const entry of dir.values()) {
@@ -435,12 +527,12 @@ async function requestPerm(h: FileSystemHandle): Promise<RootStatus> {
   }
 }
 
-async function safeMeta(f: Blob & { name: string }): Promise<AudioMeta> {
-  if (!/\.mp3$/i.test(f.name) && f.type !== "audio/mpeg") return {};
+async function safeMeta(src: ByteSource, name: string, type = ""): Promise<AudioMeta> {
+  if (!/\.mp3$/i.test(name) && type !== "audio/mpeg") return {};
   try {
-    return await readMeta(f);
+    return await readMeta(src);
   } catch (e) {
-    console.warn("No se pudieron leer las etiquetas de", f.name, e);
+    console.warn("No se pudieron leer las etiquetas de", name, e);
     return {};
   }
 }

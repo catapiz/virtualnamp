@@ -1,7 +1,7 @@
 {
   "name": "virtualnamp",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "description": "Reproductor de música y radios por internet (web, PWA y Android)",
   "scripts": {
@@ -12,17 +12,22 @@
     "test": "vitest run",
     "check": "tsc --noEmit && vitest run",
     "android:sync": "vite build && cap sync android",
-    "android:open": "cap open android"
+    "android:open": "cap open android",
+    "desktop:dev": "tauri dev",
+    "desktop:build": "tauri build"
   },
   "engines": {
     "node": ">=22"
   },
   "dependencies": {
     "@capacitor/android": "^8.7.1",
-    "@capacitor/core": "^8.7.1"
+    "@capacitor/core": "^8.7.1",
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-dialog": "^2.9.0"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.7.1",
+    "@tauri-apps/cli": "^2.13.1",
     "@types/node": "^22.20.8",
     "typescript": "~5.8.2",
     "vite": "^7.3.8",

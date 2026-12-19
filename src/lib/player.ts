@@ -3,7 +3,8 @@ import { AudioEngine, type EngineState } from "./engine";
 import { Emitter } from "./emitter";
 import { displayName, uid } from "./format";
 import { readMeta } from "./id3";
-import { Library, type Track } from "./library";
+import { isDesktop, radioUrl } from "./desktop";
+import { Library, type OpenedTrack, type Track } from "./library";
 import { setupMediaSession, updateMediaSession } from "./mediaSession";
 import { countClick } from "./radioBrowser";
 import { isPlaylistUrl, parseStationList, RadioStore, type Station } from "./radios";
@@ -214,9 +215,9 @@ export class Player extends Emitter<PlayerEvents> {
     this.schedulePersist();
 
     if (item.kind === "track") {
-      let blob: Blob;
+      let media: OpenedTrack;
       try {
-        blob = await this.library.getBlob(item.track);
+        media = await this.library.open(item.track);
       } catch (e) {
         if (token !== this.loadToken) return;
         this.engine.clear();
@@ -226,12 +227,15 @@ export class Player extends Emitter<PlayerEvents> {
         this.skipAfterError();
         return;
       }
-      if (token !== this.loadToken) return;
-      this.objectUrl = URL.createObjectURL(blob);
-      this.engine.load(this.objectUrl, false);
+      if (token !== this.loadToken) {
+        if (media.revoke) URL.revokeObjectURL(media.url);
+        return;
+      }
+      if (media.revoke) this.objectUrl = media.url;
+      this.engine.load(media.url, false);
       // Carátula y datos exactos del archivo, sin frenar el arranque.
-      if (/\.mp3$/i.test(item.track.name) || blob.type === "audio/mpeg") {
-        readMeta(blob, { cover: true })
+      if (/\.mp3$/i.test(item.track.name) || media.type === "audio/mpeg") {
+        readMeta(media.src, { cover: true })
           .then((m) => {
             if (token !== this.loadToken || !this.info) return;
             if (m.cover) this.cover = URL.createObjectURL(new Blob([m.cover.data as BlobPart], { type: m.cover.mime }));
@@ -248,7 +252,8 @@ export class Player extends Emitter<PlayerEvents> {
       let url = st.url;
       if (isPlaylistUrl(url)) url = (await resolvePlaylist(url)) ?? url;
       if (token !== this.loadToken) return;
-      const ok = await this.engine.load(url, true);
+      // En la app de escritorio la radio pasa por el servidor local (si falla, se intenta directo).
+      const ok = await this.engine.load(isDesktop ? radioUrl(url) : url, true, url);
       if (ok && st.uuid) countClick(st.uuid);
     }
   }
@@ -550,7 +555,7 @@ async function resolvePlaylist(url: string): Promise<string | null> {
   try {
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), 6000);
-    const res = await fetch(url, { signal: ctrl.signal });
+    const res = await fetch(isDesktop ? radioUrl(url) : url, { signal: ctrl.signal });
     clearTimeout(t);
     if (!res.ok) return null;
     const first = parseStationList(await res.text())[0];

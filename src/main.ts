@@ -1,4 +1,5 @@
 import "./styles.css";
+import { isDesktop } from "./lib/desktop";
 import { isNative, NampMedia } from "./lib/native";
 import { Player } from "./lib/player";
 import { $, isTouch, toast } from "./ui/dom";
@@ -132,7 +133,7 @@ installBtn.onclick = async () => {
 };
 window.addEventListener("appinstalled", () => (installBtn.hidden = true));
 
-if (!isNative && import.meta.env.PROD && "serviceWorker" in navigator && window.isSecureContext) {
+if (!isNative && !isDesktop && import.meta.env.PROD && "serviceWorker" in navigator && window.isSecureContext) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("./sw.js").catch((e) => console.warn("Service worker", e));
   });

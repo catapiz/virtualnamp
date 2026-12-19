@@ -21,6 +21,7 @@ export function mountEq(p: Player): () => void {
     slider("PRE", "pre") +
     `<span></span>` +
     EQ_LABELS.map((l) => slider(l)).join("");
+  if (!verticalRangeSupported()) document.body.classList.add("eq-rot");
   const inputs = [...box.querySelectorAll<HTMLInputElement>("input")];
   const [pre, ...bands] = inputs;
 
@@ -121,4 +122,15 @@ export function mountEq(p: Player): () => void {
   p.engine.on("route", () => drawCurve());
   sync();
   return sync;
+}
+
+/** ¿El motor gira los deslizadores con writing-mode? (WebKit antiguo no: se giran con CSS). */
+function verticalRangeSupported(): boolean {
+  const probe = document.createElement("input");
+  probe.type = "range";
+  probe.style.cssText = "position:absolute;visibility:hidden;writing-mode:vertical-lr";
+  document.body.appendChild(probe);
+  const ok = probe.offsetHeight > probe.offsetWidth;
+  probe.remove();
+  return ok;
 }

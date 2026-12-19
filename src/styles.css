@@ -334,10 +334,22 @@ select, input[type="search"], input[type="text"], input[type="url"], .settings i
   background: linear-gradient(0deg, #10151a, #10151a);
 }
 .eq-band input[type="range"]::-webkit-slider-thumb { width: 14px; height: 10px; margin-top: 0; margin-left: -5px; }
+/* WebKit antiguo (Mac viejos) no gira los deslizadores con writing-mode: se giran a mano. */
+.eq-rot .eq-band input[type="range"] {
+  writing-mode: horizontal-tb;
+  direction: ltr;
+  width: 104px;
+  height: 18px;
+  margin: 43px -43px;
+  transform: rotate(-90deg);
+}
+.eq-rot .eq-band input[type="range"]::-webkit-slider-runnable-track { width: auto; height: 6px; }
+.eq-rot .eq-band input[type="range"]::-webkit-slider-thumb { width: 10px; height: 14px; margin-top: -4px; margin-left: 0; }
 .eq-band.pre { color: var(--lcd); }
 .eq-note { font-size: 11px; color: var(--muted); margin: 6px 0 0; }
 @media (max-width: 860px) {
   .eq-band input[type="range"] { height: 84px; }
+  .eq-rot .eq-band input[type="range"] { width: 84px; height: 18px; margin: 33px -33px; }
   .eq-curve { display: none; }
 }
 

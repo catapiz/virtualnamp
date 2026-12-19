@@ -160,14 +160,20 @@ export class AudioEngine extends Emitter<Events> {
   }
 
   /** Carga y reproduce. `live` = radio (sin duración, se reconecta si se cae). */
-  async load(src: string, live: boolean): Promise<boolean> {
+  /**
+   * `direct` es la dirección original de una radio cuando `src` pasa por un intermediario (app de
+   * escritorio): si el intermediario falla, se intenta directo sin Web Audio.
+   */
+  async load(src: string, live: boolean, direct = src): Promise<boolean> {
     const token = ++this.token;
     this.unload();
+    const blocked = live && this.corsBlocked.has(this.routeKey(direct));
+    if (blocked) src = direct;
     this.src = src;
     this.live = live;
     this.reconnects = 0;
     this.setState("loading");
-    const wantGraph = !this.compat && !(live && this.corsBlocked.has(this.routeKey(src)));
+    const wantGraph = !this.compat && !blocked;
     const graph = wantGraph && this.ensureGraph();
     this.el = graph ? this.graphEl : this.plainEl;
     this.emit("route", this.usingGraph);
@@ -175,12 +181,13 @@ export class AudioEngine extends Emitter<Events> {
     if (ok || token !== this.token) return ok;
     if (live && this.el === this.graphEl) {
       // Probablemente la emisora no permite CORS: se intenta sin Web Audio.
-      this.corsBlocked.add(this.routeKey(src));
+      this.corsBlocked.add(this.routeKey(direct));
       this.unload();
+      this.src = direct;
       this.el = this.plainEl;
       this.emit("route", false);
       this.setState("loading");
-      const ok2 = await this.start(this.el, src, token);
+      const ok2 = await this.start(this.el, direct, token);
       if (ok2 || token !== this.token) return ok2;
     }
     if (token === this.token && this.state !== "paused") {

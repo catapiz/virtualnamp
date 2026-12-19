@@ -74,3 +74,65 @@ jobs:
           name: virtualnamp-apk
           path: virtualnamp.apk
           retention-days: 30
+
+  desktop:
+    name: App de escritorio (${{ matrix.name }})
+    needs: web
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Mac
+            os: macos-latest
+            args: --target universal-apple-darwin --bundles app,dmg
+            files: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
+            artifact: virtualnamp-mac
+          - name: Linux
+            # Ubuntu 22.04: el programa funciona también en distribuciones algo más antiguas.
+            os: ubuntu-22.04
+            args: --bundles deb,appimage
+            files: |
+              src-tauri/target/release/bundle/deb/*.deb
+              src-tauri/target/release/bundle/appimage/*.AppImage
+            artifact: virtualnamp-linux
+    runs-on: ${{ matrix.os }}
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "10.15"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: npm
+      - name: Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          if [ "$RUNNER_OS" = "macOS" ]; then rustup target add aarch64-apple-darwin x86_64-apple-darwin; fi
+      - name: Librerías de Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev librsvg2-dev libxdo-dev libssl-dev patchelf
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            src-tauri/target
+          key: cargo-${{ matrix.os }}-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: cargo-${{ matrix.os }}-
+      - run: npm ci
+      - name: Pruebas del lado nativo
+        if: runner.os == 'Linux'
+        working-directory: src-tauri
+        run: cargo test --lib --locked
+      - name: Compilar
+        run: npx tauri build ${{ matrix.args }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.files }}
+          if-no-files-found: error
+          retention-days: 30
