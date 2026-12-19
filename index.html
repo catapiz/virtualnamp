@@ -20,6 +20,10 @@
             <span class="wtitle">VIRTUALNAMP</span>
             <span class="grip"></span>
             <button class="tb-btn" id="btn-install" hidden title="Instalar como aplicación">Instalar</button>
+            <span class="wbtns" id="win-btns" hidden>
+              <button class="tb-btn" id="w-min" title="Minimizar" aria-label="Minimizar">_</button>
+              <button class="tb-btn" id="w-close" title="Cerrar" aria-label="Cerrar">✕</button>
+            </span>
           </header>
 
           <div class="lcd">
@@ -67,6 +71,7 @@
               <button class="tog" id="t-shuffle" title="Aleatorio (S)">ALEAT</button>
               <button class="tog" id="t-repeat" title="Repetir (R)">REP</button>
               <button class="tog" id="t-eq" title="Ecualizador">EQ</button>
+              <button class="tog" id="t-pl" title="Mostrar u ocultar la lista y la biblioteca" hidden>LISTA</button>
             </div>
           </div>
         </section>
@@ -184,6 +189,7 @@
           <div class="tabpanel scroll" data-panel="ajustes" hidden>
             <div class="settings" id="settings"></div>
           </div>
+          <span class="resize-grip" id="w-grip" hidden title="Cambiar tamaño"></span>
         </section>
       </div>
     </div>

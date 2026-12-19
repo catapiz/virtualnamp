@@ -20,6 +20,8 @@ export interface Settings {
   tab: string;
   country: string;
   showEq: boolean;
+  /** App de escritorio: mostrar el panel de lista y biblioteca (si no, solo el reproductor). */
+  showPanel: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -37,6 +39,7 @@ export const DEFAULT_SETTINGS: Settings = {
   tab: "musica",
   country: "CO",
   showEq: true,
+  showPanel: true,
 };
 
 const KEY = "virtualnamp.settings.v1";

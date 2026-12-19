@@ -390,8 +390,12 @@ pub fn run() {
             let url = format!("http://127.0.0.1:{port}/").parse()?;
             WebviewWindowBuilder::new(app, "main", WebviewUrl::External(url))
                 .title("VirtualNamp")
-                .inner_size(1180.0, 760.0)
-                .min_inner_size(380.0, 520.0)
+                // Sin marco del sistema: la piel hace de ventana (barras para arrastrar, botones
+                // propios). La interfaz ajusta el tamaño al mostrar u ocultar la lista.
+                .decorations(false)
+                .shadow(true)
+                .inner_size(470.0, 820.0)
+                .min_inner_size(430.0, 150.0)
                 .background_color(Color(13, 15, 20, 255))
                 .disable_drag_drop_handler()
                 .build()?;

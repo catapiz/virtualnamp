@@ -945,3 +945,43 @@ select {
 }
 select option { background: #000; color: var(--lcd); }
 .eq-top select option { background: #d5d9e4; color: #1b1d2b; }
+
+/* ================= App de escritorio: la piel es la ventana ================= */
+body.native {
+  background: #0b0b12;
+  overflow: hidden;
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: default;
+}
+body.native input,
+body.native textarea { -webkit-user-select: text; user-select: text; }
+body.native .layout {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  padding: 0;
+  max-width: none;
+  height: 100vh;
+}
+body.native .col { gap: 0; }
+body.native .col-left { flex: none; overflow: visible; }
+body.native .col-right { flex: 1; min-height: 0; }
+body.native.panel-hidden .col-right { display: none; }
+body.native .win {
+  box-shadow: inset 1px 1px 0 var(--bev-hi), inset -1px -1px 0 #11111b, inset 2px 2px 0 rgba(255, 255, 255, 0.06);
+}
+body.native .win-panel { position: relative; }
+body.native .titlebar { cursor: default; }
+.wbtns { display: inline-flex; gap: 2px; flex: none; }
+.wbtns .tb-btn { width: 11px; padding: 0; text-align: center; }
+.resize-grip {
+  position: absolute;
+  right: 1px;
+  bottom: 1px;
+  width: 13px;
+  height: 13px;
+  cursor: nwse-resize;
+  touch-action: none;
+  background: linear-gradient(135deg, transparent 0 45%, var(--gold-lo) 45% 52%, transparent 52% 62%, var(--gold-lo) 62% 69%, transparent 69% 79%, var(--gold-lo) 79% 86%, transparent 86%);
+}

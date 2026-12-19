@@ -58,6 +58,7 @@ views = mountViews(p);
 renderSettings = mountSettings(p);
 p.on("toast", (m) => toast(m));
 p.on("settings", applyTheme);
+if (isDesktop) void import("./ui/nativeWindow").then((m) => m.mountNativeWindow(p));
 showTab(p.settings.tab);
 
 p.library

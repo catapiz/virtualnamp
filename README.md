@@ -72,6 +72,10 @@ sección *Artifacts*:
 
 ### Qué cambia frente a la versión web
 
+- **Ventana propia, como un reproductor clásico:** sin el marco del sistema. Se mueve arrastrando
+  cualquier barra de título dorada, tiene sus botones **_** (minimizar) y **✕** (cerrar), y la
+  esquina inferior derecha sirve para cambiar el tamaño. El botón **LISTA** oculta la lista y la
+  biblioteca y deja solo el reproductor (con **EQ** también puedes ocultar el ecualizador).
 - La carpeta **Música** se conecta sola la primera vez; con **Conectar otra carpeta** agregas más
   (un disco externo, por ejemplo). No hay que dar permisos cada vez que la abres.
 - **Agregar canciones** abre el selector del sistema para elegir archivos sueltos (MP3, WAV, M4A,
