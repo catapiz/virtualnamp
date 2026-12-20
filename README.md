@@ -20,15 +20,20 @@ instalable o APK).
   (directorio libre [radio-browser.info](https://www.radio-browser.info)), ☆ para guardarlas,
   añadir una con su enlace (también `.pls` y `.m3u`), ordenar, editar, importar y exportar.
 - **Reproductor**: anterior/reproducir/pausa/detener/siguiente, aleatorio, repetir (lista o
-  canción), volumen, balance, barra de posición, tiempo transcurrido o restante.
+  canción), volumen, balance, barra de posición, tiempo transcurrido o restante. El botón **⏏**
+  (o la tecla **L**) abre canciones, las pone en la lista y las reproduce.
 - **Ecualizador** de 10 bandas con preamplificador, curva de respuesta y preajustes (Rock, Pop,
   Salsa, Reggaetón, Vallenato, Electrónica, Jazz, Clásica, Voz, Graves +…).
+- **Efectos** (botón **FX** del ecualizador): reverberación (cuarto, sala o catedral), eco,
+  refuerzo de graves, amplitud estéreo, normalizador de volumen y karaoke (quita la voz).
 - **Visualizador**: barras de espectro u osciloscopio (clic en la pantalla para cambiar).
 - **Lista de reproducción** con canciones y radios mezcladas, ordenar, mezclar y guardar `.m3u`.
 - **Favoritas** (★) y búsqueda sin tildes en la biblioteca.
 - **Controles del sistema**: teclas multimedia, pantalla de bloqueo y notificación en Android,
   auriculares Bluetooth; se pausa al desconectar los audífonos (APK).
-- **Temas** (verde, ámbar, cian, rosa), **atajos de teclado** (Z X C V B, espacio, flechas) y
+- **Pieles**: Clásica, Plata, Cobalto, Turquesa y Grafito (en **Ajustes → Piel**), con color de
+  pantalla a elección (verde, ámbar, cian, rosa). Todas son originales, dibujadas con CSS.
+- **Atajos de teclado** (Z X C V B, L, espacio, flechas) y
   **respaldo** de radios, favoritas y ecualizador en un archivo para pasarlos a otro equipo.
 - Funciona **sin conexión** para tu música local. Todo se guarda solo en tu dispositivo.
 

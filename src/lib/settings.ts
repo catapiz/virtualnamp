@@ -1,8 +1,12 @@
 /** Ajustes y estado guardados en el navegador. */
+import { DEFAULT_FX, sanitizeFx, type FxState } from "./effects";
 import { DEFAULT_EQ, sanitizeEq, type EqState } from "./eq";
 import type { RepeatMode } from "./sequencer";
 
-export type Theme = "verde" | "ambar" | "cian" | "rosa";
+/** Color de la pantalla; "piel" usa el de la piel elegida. */
+export type Theme = "piel" | "verde" | "ambar" | "cian" | "rosa";
+export type Skin = "clasica" | "plata" | "cobalto" | "turquesa" | "grafito";
+export const SKINS: Skin[] = ["clasica", "plata", "cobalto", "turquesa", "grafito"];
 export type VisMode = "barras" | "osciloscopio" | "apagado";
 
 export interface Settings {
@@ -12,6 +16,7 @@ export interface Settings {
   shuffle: boolean;
   repeat: RepeatMode;
   theme: Theme;
+  skin: Skin;
   compat: boolean;
   persistImports: boolean;
   musicFolderOnly: boolean;
@@ -20,6 +25,8 @@ export interface Settings {
   tab: string;
   country: string;
   showEq: boolean;
+  fx: FxState;
+  showFx: boolean;
   /** App de escritorio: mostrar el panel de lista y biblioteca (si no, solo el reproductor). */
   showPanel: boolean;
 }
@@ -30,7 +37,8 @@ export const DEFAULT_SETTINGS: Settings = {
   eq: DEFAULT_EQ,
   shuffle: false,
   repeat: "all",
-  theme: "verde",
+  theme: "piel",
+  skin: "clasica",
   compat: false,
   persistImports: true,
   musicFolderOnly: false,
@@ -39,6 +47,8 @@ export const DEFAULT_SETTINGS: Settings = {
   tab: "musica",
   country: "CO",
   showEq: true,
+  fx: DEFAULT_FX,
+  showFx: false,
   showPanel: true,
 };
 
@@ -53,10 +63,12 @@ export function loadSettings(): Settings {
   }
   const s = { ...DEFAULT_SETTINGS, ...raw };
   s.eq = sanitizeEq(raw.eq ?? DEFAULT_EQ);
+  s.fx = sanitizeFx(raw.fx);
   s.volume = num(s.volume, 0, 1, DEFAULT_SETTINGS.volume);
   s.balance = num(s.balance, -1, 1, 0);
   if (!["off", "all", "one"].includes(s.repeat)) s.repeat = "all";
-  if (!["verde", "ambar", "cian", "rosa"].includes(s.theme)) s.theme = "verde";
+  if (!["piel", "verde", "ambar", "cian", "rosa"].includes(s.theme)) s.theme = "piel";
+  if (!SKINS.includes(s.skin)) s.skin = "clasica";
   if (!["barras", "osciloscopio", "apagado"].includes(s.vis)) s.vis = "barras";
   return s;
 }

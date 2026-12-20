@@ -1,7 +1,7 @@
 // Service worker de VirtualNamp: permite abrir la app sin conexión (tu música local sigue sonando).
 // Solo guarda en caché archivos de la propia app; nunca streams de radio ni tus canciones.
-const CACHE = "virtualnamp-v1";
-const SHELL = ["./", "./index.html", "./manifest.webmanifest", "./icons/icon.svg", "./icons/icon-192.png", "./icons/icon-512.png"];
+const CACHE = "virtualnamp-v2";
+const SHELL = ["./", "./index.html", "./manifest.webmanifest", "./icons/icon-192.png", "./icons/icon-512.png"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

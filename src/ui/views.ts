@@ -11,6 +11,8 @@ import { VirtualList } from "./virtualList";
 
 export interface ViewsApi {
   addMusic(): void;
+  /** Botón ⏏: elegir canciones, ponerlas en la lista y reproducirlas. */
+  openAndPlay(): Promise<void>;
   onTab(tab: string): void;
 }
 
@@ -64,6 +66,7 @@ export function mountViews(p: Player): ViewsApi {
   });
   return {
     addMusic: lib.addMusic,
+    openAndPlay: lib.openAndPlay,
     onTab(tab) {
       if (tab === "buscar") sr.activate();
     },
@@ -181,10 +184,11 @@ function mountLibrary(p: Player) {
     },
   };
 
-  async function importFiles(files: File[]): Promise<void> {
+  async function importFiles(files: File[]): Promise<string[]> {
     const r = await L.importFiles(files, p.settings.persistImports);
     if (r.error) toast(r.error, 5000);
     else toast(`${r.added} canciones agregadas${r.skipped ? ` (${r.skipped} omitidas)` : ""}`);
+    return r.ids;
   }
 
   function renderSources(): void {
@@ -298,6 +302,34 @@ function mountLibrary(p: Player) {
       if (isNative) actions.native();
       else if (canPickFolder && !L.roots.length) actions.folder();
       else actions.files();
+    },
+    async openAndPlay(): Promise<void> {
+      if (isNative) {
+        // Android lee la música del teléfono: se muestra para elegir.
+        showTab("musica");
+        if (!L.tracks.size) actions.native();
+        return;
+      }
+      let ids: string[] = [];
+      try {
+        if (isDesktop) {
+          const r = await L.addDesktopFiles();
+          ids = r.ids;
+          if (r.added) toast(`${r.added} canciones agregadas a tu música`);
+        } else {
+          const files = await pickFiles(fileAudio);
+          if (files.length) ids = await importFiles(files);
+        }
+      } catch (e) {
+        toast(`No se pudieron abrir: ${(e as Error)?.message ?? e}`, 6000);
+        return;
+      }
+      if (!ids.length) return;
+      p.addToPlaylist(
+        ids.map((track) => ({ track })),
+        true,
+      );
+      showTab("lista");
     },
   };
 }

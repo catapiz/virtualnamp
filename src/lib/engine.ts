@@ -13,6 +13,7 @@
  * AudioBufferSourceNode (velocidad exacta, con ecualizador); las radios van por la vía directa.
  */
 import { Emitter } from "./emitter";
+import { DEFAULT_FX, Effects, type FxState } from "./effects";
 import { EQ_BANDS, type EqState } from "./eq";
 
 export type EngineState = "stopped" | "loading" | "playing" | "paused" | "error";
@@ -51,6 +52,8 @@ export class AudioEngine extends Emitter<Events> {
   private reconnects = 0;
   private volume = 0.8;
   private eq?: EqState;
+  private fx: FxState = DEFAULT_FX;
+  private effects?: Effects;
   private balance = 0;
 
   /** Ver comentario del archivo. */
@@ -165,8 +168,11 @@ export class AudioEngine extends Emitter<Events> {
       analyser.smoothingTimeConstant = 0.72;
       let node: AudioNode = source.connect(preamp);
       for (const f of filters) node = node.connect(f);
-      node.connect(panner).connect(analyser).connect(ctx.destination);
+      const fx = new Effects(ctx);
+      node.connect(fx.input);
+      fx.output.connect(panner).connect(analyser).connect(ctx.destination);
       this.ctx = ctx;
+      this.effects = fx;
       this.bufGain = bufGain;
       this.preamp = preamp;
       this.filters = filters;
@@ -174,6 +180,7 @@ export class AudioEngine extends Emitter<Events> {
       this.analyser = analyser;
       this.applyEq();
       this.applyBalance();
+      fx.apply(this.fx);
       return true;
     } catch {
       return false;
@@ -483,6 +490,11 @@ export class AudioEngine extends Emitter<Events> {
   setBalance(b: number): void {
     this.balance = Math.max(-1, Math.min(1, b));
     this.applyBalance();
+  }
+
+  setFx(fx: FxState): void {
+    this.fx = fx;
+    this.effects?.apply(fx);
   }
 
   setEq(eq: EqState): void {

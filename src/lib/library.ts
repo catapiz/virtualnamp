@@ -189,13 +189,20 @@ export class Library {
   }
 
   /** App de escritorio: canciones sueltas elegidas con el selector (no se copian). */
-  async addDesktopFiles(): Promise<{ added: number; skipped: number }> {
+  /** `ids`: las canciones elegidas (nuevas o que ya estaban), en orden. */
+  async addDesktopFiles(): Promise<{ added: number; skipped: number; ids: string[] }> {
     const paths = await desk.pickAudioFiles((await desk.musicDir().catch(() => null)) ?? undefined);
-    if (!paths.length) return { added: 0, skipped: 0 };
+    if (!paths.length) return { added: 0, skipped: 0, ids: [] };
     const files = await desk.statFiles(paths);
     this.progress = { label: "Agregando canciones", done: 0, total: files.length };
     this.changed(true);
-    const have = new Set(this.list.filter((t) => t.source === "desktop").map((t) => t.uri ?? (this.roots.find((r) => r.id === t.rootId)?.path ?? "") + "/" + t.path));
+    const byPath = new Map<string, string>();
+    for (const t of this.list) {
+      if (t.source !== "desktop") continue;
+      const root = this.roots.find((r) => r.id === t.rootId)?.path ?? "";
+      byPath.set(t.uri ?? desk.joinPath(root, t.path), t.id);
+    }
+    const have = new Set(byPath.keys());
     const added: Track[] = [];
     try {
       await pool(files, 4, async (f) => {
@@ -206,6 +213,7 @@ export class Library {
           const t = buildTrack({ id: `dkf:${f.path}`, source: "desktop", path: name, name, size: f.size, mtime: f.mtime }, meta);
           t.uri = f.path;
           this.tracks.set(t.id, t);
+          byPath.set(f.path, t.id);
           added.push(t);
         }
         this.progress!.done++;
@@ -216,7 +224,8 @@ export class Library {
       this.progress = null;
       this.changed(true);
     }
-    return { added: added.length, skipped: paths.length - added.length };
+    const ids = files.map((f) => byPath.get(f.path)).filter((id): id is string => !!id);
+    return { added: added.length, skipped: paths.length - added.length, ids };
   }
 
   /** Vuelve a pedir permiso (el navegador lo pide tras reiniciar). Llamar desde un clic. */
@@ -346,7 +355,8 @@ export class Library {
   // Archivos sueltos
   // -------------------------------------------------------------------------
 
-  async importFiles(files: File[], persist: boolean): Promise<{ added: number; skipped: number; error?: string }> {
+  /** `ids`: las canciones elegidas que quedaron en la biblioteca (nuevas o que ya estaban), en orden. */
+  async importFiles(files: File[], persist: boolean): Promise<{ added: number; skipped: number; error?: string; ids: string[] }> {
     const audio = files.filter((f) => isAudioName(f.name) || f.type.startsWith("audio/"));
     let added = 0;
     let skipped = files.length - audio.length;
@@ -356,10 +366,13 @@ export class Library {
     this.changed(true);
     const existing = this.list.filter((t) => t.source === "idb" || t.source === "mem");
     const key = (path: string, size: number) => `${path}|${size}`;
-    const have = new Set(existing.map((t) => key(t.path, t.size)));
+    const have = new Map(existing.map((t) => [key(t.path, t.size), t.id]));
+    const ids: string[] = [];
     for (const f of audio) {
       const path = (f as File & { webkitRelativePath?: string }).webkitRelativePath || f.name;
-      if (have.has(key(path, f.size)) || error) {
+      const known = have.get(key(path, f.size));
+      if (known) ids.push(known);
+      if (known || error) {
         skipped++;
         this.progress.done++;
         continue;
@@ -372,7 +385,8 @@ export class Library {
         const t = buildTrack({ id, source: persist ? "idb" : "mem", path, name: f.name, size: f.size, mtime: f.lastModified }, meta);
         this.tracks.set(id, t);
         if (persist) await dbPut("tracks", t);
-        have.add(key(path, f.size));
+        have.set(key(path, f.size), id);
+        ids.push(id);
         added++;
       } catch (e) {
         const name = (e as DOMException)?.name;
@@ -384,7 +398,7 @@ export class Library {
     }
     this.progress = null;
     this.changed(true);
-    return { added, skipped, error };
+    return { added, skipped, error, ids };
   }
 
   async removeTracks(ids: string[]): Promise<void> {

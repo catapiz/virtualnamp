@@ -4,6 +4,7 @@ import { isNative, NampMedia } from "./lib/native";
 import { Player } from "./lib/player";
 import { $, isTouch, toast } from "./ui/dom";
 import { mountEq } from "./ui/eqWindow";
+import { mountFx } from "./ui/fxWindow";
 import { mountMainWindow } from "./ui/mainWindow";
 import { mountSettings } from "./ui/settingsView";
 import { mountViews, setTabSwitcher } from "./ui/views";
@@ -16,11 +17,12 @@ if (firstRun && isTouch) p.set("showEq", false); // en el móvil el ecualizador 
 let vis: ReturnType<typeof mountMainWindow>;
 function applyTheme(): void {
   const b = document.body;
-  for (const c of [...b.classList]) if (c.startsWith("theme-")) b.classList.remove(c);
-  b.classList.add(`theme-${p.settings.theme}`);
+  for (const c of [...b.classList]) if (c.startsWith("theme-") || c.startsWith("skin-")) b.classList.remove(c);
+  b.classList.add(`theme-${p.settings.theme}`, `skin-${p.settings.skin}`);
   const cs = getComputedStyle(b);
-  vis?.setColors(cs.getPropertyValue("--lcd"), cs.getPropertyValue("--lcd-dim"));
-  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", "#14161c");
+  const v = (name: string) => cs.getPropertyValue(name);
+  vis?.setColors(v("--lcd"), v("--lcd-dim"), v("--vis-mid"), v("--vis-top"), v("--vis-peak"));
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", v("--win2").trim() || "#14161c");
 }
 applyTheme();
 
@@ -48,12 +50,10 @@ setTabSwitcher(showTab);
 document.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach((b) => (b.onclick = () => showTab(b.dataset.tab!)));
 
 // ---------------- Montaje ----------------
-vis = mountMainWindow(p, () => {
-  showTab("musica");
-  if (!p.library.tracks.size || isNative) views.addMusic();
-});
+vis = mountMainWindow(p, () => void views.openAndPlay());
 applyTheme();
 mountEq(p);
+mountFx(p);
 views = mountViews(p);
 renderSettings = mountSettings(p);
 p.on("toast", (m) => toast(m));
@@ -85,6 +85,7 @@ document.addEventListener("keydown", (e) => {
     c: () => p.toggle(),
     v: () => p.stop(),
     b: () => p.next(),
+    l: () => void views.openAndPlay(),
     " ": () => p.toggle(),
     s: () => p.set("shuffle", !p.settings.shuffle),
     r: () => p.set("repeat", ({ off: "all", all: "one", one: "off" } as const)[p.settings.repeat]),

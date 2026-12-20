@@ -9,7 +9,7 @@ import { setupMediaSession, updateMediaSession } from "./mediaSession";
 import { countClick } from "./radioBrowser";
 import { isPlaylistUrl, parseStationList, RadioStore, type Station } from "./radios";
 import { Sequencer } from "./sequencer";
-import { loadSettings, saveSettings, type Settings } from "./settings";
+import { loadSettings, saveSettings, SKINS, type Settings } from "./settings";
 
 export type PlayItem = { kind: "track"; track: Track } | { kind: "radio"; station: Station };
 export type ContextKind = "library" | "playlist" | "radios" | "search";
@@ -75,6 +75,7 @@ export class Player extends Emitter<PlayerEvents> {
     e.setVolume(this.settings.volume);
     e.setBalance(this.settings.balance);
     e.setEq(this.settings.eq);
+    e.setFx(this.settings.fx);
     e.compat = this.settings.compat;
     this.trackSeq.shuffle = this.settings.shuffle;
     this.trackSeq.repeat = this.settings.repeat;
@@ -376,6 +377,7 @@ export class Player extends Emitter<PlayerEvents> {
     if (key === "volume") e.setVolume(value as number);
     if (key === "balance") e.setBalance(value as number);
     if (key === "eq") e.setEq(value as Settings["eq"]);
+    if (key === "fx") e.setFx(value as Settings["fx"]);
     if (key === "compat") e.compat = value as boolean;
     if (key === "shuffle") this.trackSeq.setShuffle(value as boolean);
     if (key === "repeat") this.trackSeq.repeat = value as Settings["repeat"];
@@ -548,7 +550,8 @@ export class Player extends Emitter<PlayerEvents> {
     if (data.settings && typeof data.settings === "object") {
       const s = data.settings;
       if (s.eq) this.set("eq", { ...this.settings.eq, ...s.eq });
-      if (typeof s.theme === "string") this.set("theme", s.theme as Settings["theme"]);
+      if (typeof s.theme === "string" && ["piel", "verde", "ambar", "cian", "rosa"].includes(s.theme)) this.set("theme", s.theme as Settings["theme"]);
+      if (typeof s.skin === "string" && (SKINS as string[]).includes(s.skin)) this.set("skin", s.skin as Settings["skin"]);
     }
     return `Importado: ${radios} emisoras nuevas y ${favs} canciones favoritas`;
   }

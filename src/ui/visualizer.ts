@@ -10,6 +10,9 @@ export class Visualizer {
   private peakHold: number[] = [];
   private running = false;
   private color = "#3dff7f";
+  private mid = "#e6e600";
+  private top = "#ff3c00";
+  private peak = "#c9cbd6";
   private dim = "#15703a";
   private w = 0;
   private h = 0;
@@ -27,9 +30,12 @@ export class Visualizer {
     document.addEventListener("visibilitychange", () => this.kick());
   }
 
-  setColors(color: string, dim: string): void {
+  setColors(color: string, dim: string, mid = "", top = "", peak = ""): void {
     this.color = color.trim() || this.color;
     this.dim = dim.trim() || this.dim;
+    this.mid = mid.trim() || this.mid;
+    this.top = top.trim() || this.top;
+    this.peak = peak.trim() || this.peak;
     this.kick();
   }
 
@@ -89,8 +95,8 @@ export class Visualizer {
     const grad = ctx.createLinearGradient(0, h, 0, 0);
     // Clásico: verde abajo, amarillo y rojo en los picos.
     grad.addColorStop(0, this.color);
-    grad.addColorStop(0.55, "#e6e600");
-    grad.addColorStop(1, "#ff3c00");
+    grad.addColorStop(0.55, this.mid);
+    grad.addColorStop(1, this.top);
     for (let i = 0; i < n; i++) {
       let v = 0;
       if (live) {
@@ -115,7 +121,7 @@ export class Visualizer {
       ctx.fillStyle = grad;
       if (bh > 0) ctx.fillRect(x, h - bh, Math.max(1, Math.round(bw) - 1), bh);
       const py = Math.round(h - this.peaks[i] * (h - 2)) - 1;
-      ctx.fillStyle = "#c9cbd6";
+      ctx.fillStyle = this.peak;
       if (this.peaks[i] > 0.01) ctx.fillRect(x, py, Math.max(1, Math.round(bw) - 1), 1);
     }
     // Línea base tenue

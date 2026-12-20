@@ -7,7 +7,7 @@ const config: CapacitorConfig = {
   android: {
     // Muchas emisoras transmiten solo por http://: el WebView debe permitirlas.
     allowMixedContent: true,
-    backgroundColor: "#0d0f14",
+    backgroundColor: "#000000",
   },
 };
 

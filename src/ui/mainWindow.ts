@@ -92,7 +92,10 @@ export function mountMainWindow(p: Player, openMusic: () => void): Visualizer {
     const live = p.info?.live;
     const rem = p.settings.timeRemaining && !live && d > 0;
     time.classList.toggle("remaining", rem);
-    time.textContent = formatTime(rem ? Math.max(0, d - t) : t);
+    const text = formatTime(rem ? Math.max(0, d - t) : t);
+    time.textContent = text;
+    // Con horas (1:39:05) la letra se achica para no salirse de la pantalla.
+    time.dataset.len = String(text.length + (rem ? 1 : 0));
   }
   p.on("time", (t) => {
     if (!dragging) {

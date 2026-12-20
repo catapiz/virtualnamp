@@ -3,10 +3,20 @@ import { formatBytes } from "../lib/format";
 import { isDesktop } from "../lib/desktop";
 import { isNative } from "../lib/native";
 import type { Player } from "../lib/player";
-import type { Theme } from "../lib/settings";
+import type { Skin, Theme } from "../lib/settings";
 import { $, download, esc, isTouch, pickFiles, toast } from "./dom";
 
+/** Nombre y colores de muestra: panel (2), pantalla y letra. */
+const SKIN_INFO: Array<[Skin, string, string, string, string, string]> = [
+  ["clasica", "Clásica", "#3d3d58", "#262638", "#000", "#00e600"],
+  ["plata", "Plata", "#a9aab4", "#7b7c88", "#000", "#59e05a"],
+  ["cobalto", "Cobalto", "#e3e7ef", "#adb5c7", "#1d3d8d", "#eef4ff"],
+  ["turquesa", "Turquesa", "#262a30", "#111316", "#072b35", "#86f6ff"],
+  ["grafito", "Grafito", "#2d2f34", "#2a2c31", "#1c1e22", "#2fe06a"],
+];
+
 const THEMES: Array<[Theme, string, string]> = [
+  ["piel", "De la piel", "#d6d8e6"],
   ["verde", "Verde", "#3dff7f"],
   ["ambar", "Ámbar", "#ffb32b"],
   ["cian", "Cian", "#3be6ff"],
@@ -21,7 +31,15 @@ export function mountSettings(p: Player): () => void {
     const imported = p.library.list.filter((t) => t.source === "idb").length;
     box.innerHTML = `
       <fieldset>
-        <legend>APARIENCIA</legend>
+        <legend>PIEL</legend>
+        <div class="skins">${SKIN_INFO.map(
+          ([id, name, a, b, sc, c]) =>
+            `<button class="skin-sw" data-skin="${id}" aria-pressed="${s.skin === id}" style="--a:${a};--b:${b};--s:${sc};--c:${c}"><span class="pv"><i></i><i></i></span>${name}</button>`,
+        ).join("")}</div>
+      </fieldset>
+
+      <fieldset>
+        <legend>COLOR DE PANTALLA</legend>
         <div class="themes">${THEMES.map(([id, name, c]) => `<button class="theme-sw" data-theme="${id}" style="color:${c}" aria-pressed="${s.theme === id}">${name}</button>`).join("")}</div>
       </fieldset>
 
@@ -100,6 +118,14 @@ export function mountSettings(p: Player): () => void {
     const theme = t.closest<HTMLElement>("[data-theme]")?.dataset.theme as Theme | undefined;
     if (theme) {
       p.set("theme", theme);
+      render();
+      return;
+    }
+    const skin = t.closest<HTMLElement>("[data-skin]")?.dataset.skin as Skin | undefined;
+    if (skin) {
+      // Cada piel trae su color de pantalla.
+      p.set("theme", "piel");
+      p.set("skin", skin);
       render();
       return;
     }

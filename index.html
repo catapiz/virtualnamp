@@ -7,8 +7,8 @@
     <meta name="description" content="Reproductor de tus MP3 y de tus radios favoritas, con ecualizador y visualizador." />
     <title>VirtualNamp</title>
     <link rel="manifest" href="./manifest.webmanifest" />
-    <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
-    <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+    <link rel="icon" href="./icons/favicon-64.png" type="image/png" />
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png" />
   </head>
   <body class="theme-verde">
     <div id="app" class="layout">
@@ -16,6 +16,7 @@
       <div class="col col-left">
         <section class="win" id="win-main" aria-label="Reproductor">
           <header class="titlebar">
+            <span class="tb-logo" aria-hidden="true"></span>
             <span class="grip"></span>
             <span class="wtitle">VIRTUALNAMP</span>
             <span class="grip"></span>
@@ -65,7 +66,7 @@
               <button class="btn" id="b-pause" title="Pausa (C)" aria-label="Pausa"></button>
               <button class="btn" id="b-stop" title="Detener (V)" aria-label="Detener"></button>
               <button class="btn" id="b-next" title="Siguiente (B)" aria-label="Siguiente"></button>
-              <button class="btn" id="b-open" title="Agregar música" aria-label="Agregar música"></button>
+              <button class="btn" id="b-open" title="Abrir canciones y reproducirlas (L)" aria-label="Abrir canciones"></button>
             </div>
             <div class="toggles">
               <button class="tog" id="t-shuffle" title="Aleatorio (S)">ALEAT</button>
@@ -88,10 +89,26 @@
             <button class="tog" id="eq-on" title="Activar / desactivar">ON</button>
             <select id="eq-preset" aria-label="Preajuste"></select>
             <button class="tog" id="eq-reset" title="Poner todo en 0">PLANO</button>
+            <button class="tog" id="t-fx" title="Efectos de sonido">FX</button>
           </div>
           <canvas id="eq-curve" class="eq-curve" width="300" height="34" aria-hidden="true"></canvas>
           <div class="eq-sliders" id="eq-sliders"></div>
           <p class="eq-note" id="eq-note" hidden>Esta emisora no permite ecualizar ni ver el espectro (su servidor no lo autoriza). Suena normal.</p>
+        </section>
+
+        <!-- ============ Efectos ============ -->
+        <section class="win" id="win-fx" aria-label="Efectos" hidden>
+          <header class="titlebar">
+            <span class="grip"></span>
+            <span class="wtitle">EFECTOS</span>
+            <span class="grip"></span>
+            <button class="tb-btn" id="fx-close" title="Ocultar">✕</button>
+          </header>
+          <div class="fx-list" id="fx-list"></div>
+          <div class="fx-foot">
+            <button class="btn-t" id="fx-off" title="Apagar todos los efectos">Apagar todo</button>
+            <span class="fx-note" id="fx-note"></span>
+          </div>
         </section>
       </div>
 
