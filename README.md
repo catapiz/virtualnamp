@@ -26,6 +26,9 @@ instalable o APK).
   Salsa, Reggaetón, Vallenato, Electrónica, Jazz, Clásica, Voz, Graves +…).
 - **Efectos** (botón **FX** del ecualizador): reverberación (cuarto, sala o catedral), eco,
   refuerzo de graves, amplitud estéreo, normalizador de volumen y karaoke (quita la voz).
+- **Pantalla clásica**: reloj de siete segmentos con los segmentos apagados visibles (parpadea en
+  pausa), título y datos en letra de píxeles y una columna de letras para funciones rápidas:
+  **T** tiempo restante, **V** visualizador, **E** ecualizador, **F** efectos y **L** lista.
 - **Visualizador**: barras de espectro u osciloscopio (clic en la pantalla para cambiar).
 - **Lista de reproducción** con canciones y radios mezcladas, ordenar, mezclar y guardar `.m3u`.
 - **Favoritas** (★) y búsqueda sin tildes en la biblioteca.
@@ -226,5 +229,7 @@ android/                   Proyecto Android (Capacitor)
   antiguos no bloquea las canciones como contenido mixto y todas las emisoras suenan, con
   ecualizador.
 - La apariencia es una piel clásica propia hecha con CSS (sin imágenes de otros reproductores).
-  La tipografía de la pantalla es [VT323](https://fonts.google.com/specimen/VT323), con licencia
-  SIL Open Font License (`public/fonts/VT323-OFL.txt`).
+  Las tipografías de la pantalla son libres, con licencia SIL Open Font License (en
+  `public/fonts/`): [DSEG7](https://www.keshikan.net/fonts-e.html) para el reloj,
+  [Silkscreen](https://fonts.google.com/specimen/Silkscreen) para el título y los datos, y
+  [VT323](https://fonts.google.com/specimen/VT323).

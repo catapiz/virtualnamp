@@ -1,5 +1,6 @@
 /** Ventana principal: pantalla, tiempo, barra de posición, volumen, balance y botones. */
-import { formatTime } from "../lib/format";
+import { isDesktop } from "../lib/desktop";
+import { formatTime, lcdGhost, lcdTime } from "../lib/format";
 import type { Player } from "../lib/player";
 import { $, paintRange } from "./dom";
 import { ICONS } from "./icons";
@@ -7,6 +8,8 @@ import { Visualizer } from "./visualizer";
 
 export function mountMainWindow(p: Player, openMusic: () => void): Visualizer {
   const time = $<HTMLButtonElement>("#time");
+  const timeVal = $(".tv", time);
+  const timeGhost = $(".tg", time);
   const stIcon = $("#st-icon");
   const marquee = $("#marquee");
   const mqInner = $(".marquee-inner", marquee);
@@ -92,11 +95,41 @@ export function mountMainWindow(p: Player, openMusic: () => void): Visualizer {
     const live = p.info?.live;
     const rem = p.settings.timeRemaining && !live && d > 0;
     time.classList.toggle("remaining", rem);
-    const text = formatTime(rem ? Math.max(0, d - t) : t);
-    time.textContent = text;
-    // Con horas (1:39:05) la letra se achica para no salirse de la pantalla.
-    time.dataset.len = String(text.length + (rem ? 1 : 0));
+    const text = lcdTime(rem ? Math.max(0, d - t) : t, rem);
+    if (timeVal.textContent !== text) {
+      timeVal.textContent = text;
+      timeGhost.textContent = lcdGhost(text);
+      // Con horas (1:39:05) o el signo menos, las cifras se achican para caber en la pantalla.
+      time.dataset.len = String(text.length);
+    }
   }
+
+  // Columna de letras de la pantalla (funciones rápidas)
+  const clutter = $("#clutter");
+  clutter.addEventListener("click", (e) => {
+    const k = (e.target as HTMLElement).closest<HTMLElement>("[data-cb]")?.dataset.cb;
+    if (k === "t") time.click();
+    if (k === "v") $("#vis").click();
+    if (k === "e") p.set("showEq", !p.settings.showEq);
+    if (k === "f") p.set("showFx", !p.settings.showFx);
+    if (k === "l") {
+      if (isDesktop) p.set("showPanel", !p.settings.showPanel);
+      else document.querySelector<HTMLButtonElement>("[data-tab=lista]")?.click();
+    }
+    syncClutter();
+  });
+  function syncClutter(): void {
+    const on: Record<string, boolean> = {
+      t: p.settings.timeRemaining,
+      v: p.settings.vis !== "apagado",
+      e: p.settings.showEq,
+      f: p.settings.showFx || Object.values(p.settings.fx).some((x) => x.on),
+      l: isDesktop ? p.settings.showPanel : p.settings.tab === "lista",
+    };
+    clutter.querySelectorAll<HTMLElement>("[data-cb]").forEach((b) => b.classList.toggle("on", !!on[b.dataset.cb!]));
+  }
+  p.on("settings", syncClutter);
+  syncClutter();
   p.on("time", (t) => {
     if (!dragging) {
       const d = p.engine.duration;
@@ -127,6 +160,8 @@ export function mountMainWindow(p: Player, openMusic: () => void): Visualizer {
   // Estado
   p.on("state", (s) => {
     stIcon.dataset.state = s;
+    // En pausa el reloj parpadea, como en los reproductores clásicos.
+    time.classList.toggle("blink", s === "paused");
     $("#b-play").classList.toggle("on", s === "playing");
     syncVis();
     if (s === "stopped") {

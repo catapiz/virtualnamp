@@ -29,20 +29,33 @@
 
           <div class="lcd">
             <div class="lcd-left">
-              <div class="lcd-row">
-                <span class="st-icon" id="st-icon" data-state="stopped" aria-hidden="true"></span>
-                <button class="time" id="time" title="Tiempo transcurrido / restante">0:00</button>
+              <div class="clutter" id="clutter">
+                <button data-cb="t" title="Tiempo: transcurrido o restante">T</button>
+                <button data-cb="v" title="Cambiar visualizador">V</button>
+                <button data-cb="e" title="Ecualizador">E</button>
+                <button data-cb="f" title="Efectos">F</button>
+                <button data-cb="l" title="Lista y biblioteca">L</button>
               </div>
-              <canvas id="vis" class="vis" width="152" height="40" title="Clic: cambiar visualizador"></canvas>
+              <div class="lcd-main">
+                <div class="lcd-row">
+                  <span class="st-icon" id="st-icon" data-state="stopped" aria-hidden="true"></span>
+                  <button class="time" id="time" title="Tiempo transcurrido / restante"><span class="tg" aria-hidden="true">88:88</span><span class="tv">00:00</span></button>
+                </div>
+                <canvas id="vis" class="vis" width="152" height="40" title="Clic: cambiar visualizador"></canvas>
+              </div>
             </div>
             <div class="lcd-right">
-              <div class="marquee" id="marquee"><span class="marquee-inner"></span></div>
-              <div class="lcd-info">
-                <span><b id="kbps">---</b> kbps</span>
-                <span><b id="khz">--</b> kHz</span>
-                <span class="ind" id="ind-mono">MONO</span>
-                <span class="ind" id="ind-stereo">ESTÉREO</span>
-                <span class="ind ind-live" id="ind-live">EN VIVO</span>
+              <div class="lcd-scr">
+                <div class="marquee" id="marquee"><span class="marquee-inner"></span></div>
+                <div class="lcd-info">
+                  <span><b id="kbps">---</b> KBPS</span>
+                  <span><b id="khz">--</b> KHZ</span>
+                  <span class="ind-group">
+                    <span class="ind" id="ind-mono">MONO</span>
+                    <span class="ind" id="ind-stereo">ESTÉREO</span>
+                    <span class="ind ind-live" id="ind-live">EN VIVO</span>
+                  </span>
+                </div>
               </div>
               <div class="mini-sliders">
                 <label class="slider-lbl" title="Volumen">

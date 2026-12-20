@@ -11,6 +11,22 @@ export function formatTime(sec: number | undefined | null): string {
   return `${h > 0 ? `${h}:` : ""}${mm}:${String(r).padStart(2, "0")}`;
 }
 
+/** Reloj de la pantalla, al estilo de los reproductores clásicos: "01:23", "1:39:05", "-02:10". */
+export function lcdTime(sec: number | undefined | null, negative = false): string {
+  if (sec == null || !Number.isFinite(sec) || sec < 0) return "00:00";
+  const s = Math.floor(sec);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const r = String(s % 60).padStart(2, "0");
+  const t = h > 0 ? `${h}:${String(m).padStart(2, "0")}:${r}` : `${String(m).padStart(2, "0")}:${r}`;
+  return negative ? `-${t}` : t;
+}
+
+/** Segmentos apagados detrás de cada cifra ("88:88"), como en una pantalla de siete segmentos. */
+export function lcdGhost(text: string): string {
+  return text.replace(/[0-9-]/g, "8");
+}
+
 /** Suma de duraciones legible: "2 h 05 min" o "37 min". */
 export function formatTotal(sec: number): string {
   if (!Number.isFinite(sec) || sec <= 0) return "0 min";

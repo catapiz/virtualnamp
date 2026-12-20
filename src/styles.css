@@ -1311,3 +1311,133 @@ body.native .titlebar { cursor: default; }
   .fx-row { grid-template-columns: 84px minmax(0, 1fr) 52px 84px; }
   .fx-row select { height: 32px; font-size: 13px; }
 }
+
+/* ================= Pantalla al estilo clásico =================
+   Cifras de siete segmentos (DSEG7, licencia OFL) con los segmentos apagados visibles detrás,
+   textos en letra de píxeles (Silkscreen, OFL) y fondo de puntos como una matriz de LCD. */
+@font-face {
+  font-family: "DSEG7";
+  src: url("/fonts/dseg7-classic-bold.woff2") format("woff2");
+  font-weight: 700;
+  font-display: block;
+}
+@font-face {
+  font-family: "Silkscreen";
+  src: url("/fonts/silkscreen-latin.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2212;
+  font-display: swap;
+}
+@font-face {
+  font-family: "Silkscreen";
+  src: url("/fonts/silkscreen-latin-ext.woff2") format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+A720-A7FF;
+  font-display: swap;
+}
+:root { --seg: "DSEG7", var(--pix); --px: "Silkscreen", var(--pix); }
+
+.lcd-left,
+.lcd-scr {
+  background-color: var(--screen);
+  background-image: radial-gradient(var(--vis-dots) 0.7px, transparent 0.8px);
+  background-size: 3px 3px;
+  border: 1px solid var(--edge);
+  border-radius: min(var(--r), 4px);
+  box-shadow: inset 1px 1px 0 var(--screen-edge), 1px 1px 0 var(--bev-hi);
+}
+.lcd-left { display: flex; gap: 3px; padding: 3px 4px 3px 2px; }
+.lcd-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+
+/* Columna de letras: funciones rápidas, encendidas o apagadas */
+.clutter { display: flex; flex-direction: column; justify-content: space-between; width: 9px; flex: none; padding: 1px 0; }
+.clutter button {
+  font: 400 8px/8px var(--px);
+  color: var(--lcd-dim);
+  background: none;
+  border: 0;
+  padding: 0;
+  width: 9px;
+  text-align: center;
+  cursor: pointer;
+}
+.clutter button.on { color: var(--lcd); }
+.clutter button:hover { color: var(--lcd); filter: brightness(1.3); }
+
+/* Reloj */
+.lcd-row { height: 38px; gap: 5px; align-items: center; }
+.time {
+  position: relative;
+  font: 700 30px/1 var(--seg);
+  letter-spacing: 0;
+  text-shadow: 0 0 3px var(--lcd-dim);
+  overflow: visible;
+  text-align: left;
+}
+.time .tg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  color: var(--lcd);
+  opacity: 0.09;
+  text-shadow: none;
+  pointer-events: none;
+}
+.time .tv { position: relative; }
+.time.remaining::before { content: none; }
+.time[data-len="6"] { font-size: 25px; letter-spacing: 0; }
+.time[data-len="7"] { font-size: 21px; letter-spacing: 0; }
+.time[data-len="8"],
+.time[data-len="9"] { font-size: 19px; letter-spacing: 0; }
+.time.blink .tv { animation: lcd-blink 1s steps(1, end) infinite; }
+@keyframes lcd-blink { 50% { visibility: hidden; } }
+.st-icon { width: 10px; height: 10px; }
+.vis { width: 100%; height: 34px; background: none; }
+
+/* Título y datos dentro de la misma pantalla */
+.lcd-scr { padding: 3px 6px 4px; display: grid; gap: 5px; }
+.marquee {
+  height: 16px;
+  font: 400 13px/16px var(--px);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  color: var(--lcd);
+}
+.lcd-info {
+  margin-top: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  font: 400 9px/1 var(--px);
+  color: var(--lcd);
+  opacity: 1;
+  text-shadow: none;
+}
+.lcd-info b {
+  font: 400 11px/1 var(--px);
+  color: var(--lcd);
+  background: none;
+  border: 0;
+  box-shadow: none;
+  padding: 0;
+  min-width: 0;
+  margin-right: 3px;
+  text-align: right;
+}
+.ind-group { margin-left: auto; display: inline-flex; gap: 6px; }
+.ind { font: 400 9px/1 var(--px); text-transform: uppercase; color: var(--lcd-dim); text-shadow: none; }
+.ind.on { color: var(--lcd); text-shadow: 0 0 3px var(--lcd-dim); }
+.ind-live.on { color: #ff5a4a; text-shadow: none; }
+.mini-sliders { margin-top: 7px; }
+@media (max-width: 420px) {
+  .time { font-size: 25px; }
+  .time[data-len="6"] { font-size: 21px; }
+  .time[data-len="7"] { font-size: 18px; }
+  .time[data-len="8"],
+  .time[data-len="9"] { font-size: 16px; }
+  .marquee { font-size: 12px; }
+}
