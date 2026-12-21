@@ -1,4 +1,5 @@
 import "./styles.css";
+import { openBigVis } from "./ui/bigVis";
 import { showInfo } from "./ui/infoDialog";
 import { isDesktop } from "./lib/desktop";
 import { isNative, NampMedia } from "./lib/native";
@@ -88,6 +89,7 @@ document.addEventListener("keydown", (e) => {
     b: () => p.next(),
     l: () => void views.openAndPlay(),
     i: () => showInfo(p),
+    f: () => openBigVis(p),
     " ": () => p.toggle(),
     s: () => p.set("shuffle", !p.settings.shuffle),
     r: () => p.set("repeat", ({ off: "all", all: "one", one: "off" } as const)[p.settings.repeat]),

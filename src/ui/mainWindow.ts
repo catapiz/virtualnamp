@@ -1,4 +1,5 @@
 /** Ventana principal: pantalla, tiempo, barra de posición, volumen, balance y botones. */
+import { openBigVis } from "./bigVis";
 import { showInfo } from "./infoDialog";
 import { isDesktop } from "../lib/desktop";
 import { formatTime, lcdGhost, lcdTime } from "../lib/format";
@@ -159,7 +160,19 @@ export function mountMainWindow(p: Player, openMusic: () => void): Visualizer {
   });
 
   // Visualizador
-  $("#vis").onclick = () => {
+  // Un clic cambia el modo; doble clic abre el visualizador a pantalla completa.
+  let visClick = 0;
+  $("#vis").title = "Clic: cambiar visualizador · Doble clic: pantalla completa (tecla F)";
+  $("#vis").addEventListener("dblclick", () => {
+    clearTimeout(visClick);
+    openBigVis(p);
+  });
+  $("#vis").onclick = (e) => {
+    clearTimeout(visClick);
+    if (e.detail > 1) return;
+    visClick = window.setTimeout(cycleVis, e.isTrusted ? 260 : 0);
+  };
+  const cycleVis = () => {
     const order = ["barras", "osciloscopio", "apagado"] as const;
     const next = order[(order.indexOf(p.settings.vis) + 1) % order.length];
     p.set("vis", next);

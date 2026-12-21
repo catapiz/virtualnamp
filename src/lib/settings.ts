@@ -8,6 +8,8 @@ export type Theme = "piel" | "verde" | "ambar" | "cian" | "rosa";
 export type Skin = "clasica" | "plata" | "cobalto" | "turquesa" | "grafito";
 export const SKINS: Skin[] = ["clasica", "plata", "cobalto", "turquesa", "grafito"];
 export type VisMode = "barras" | "osciloscopio" | "apagado";
+export const BIG_VIS = ["ondas", "tunel", "fuego", "estrellas"] as const;
+export type BigVisMode = (typeof BIG_VIS)[number];
 
 export interface Settings {
   volume: number;
@@ -39,6 +41,8 @@ export interface Settings {
   level: boolean;
   /** Velocidad de reproducción de las canciones (1 = normal). */
   speed: number;
+  /** Efecto del visualizador a pantalla completa. */
+  bigVis: BigVisMode;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -66,6 +70,7 @@ export const DEFAULT_SETTINGS: Settings = {
   crossfade: 0,
   level: false,
   speed: 1,
+  bigVis: "ondas",
 };
 
 const KEY = "virtualnamp.settings.v1";
@@ -83,6 +88,7 @@ export function loadSettings(): Settings {
   if (![1, 1.5, 2].includes(s.zoom)) s.zoom = 1;
   s.shade = s.shade === true;
   s.level = s.level === true;
+  if (!(BIG_VIS as readonly string[]).includes(s.bigVis)) s.bigVis = "ondas";
   s.crossfade = Math.round(num(s.crossfade, 0, 12, 0));
   s.speed = Math.round(num(s.speed, 0.5, 2, 1) * 20) / 20;
   s.onTop = s.onTop === true;
