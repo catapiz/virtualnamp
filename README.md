@@ -25,19 +25,32 @@ instalable o APK).
 - **Ecualizador** de 10 bandas con preamplificador, curva de respuesta y preajustes (Rock, Pop,
   Salsa, Reggaetón, Vallenato, Electrónica, Jazz, Clásica, Voz, Graves +…).
 - **Efectos** (botón **FX** del ecualizador): reverberación (cuarto, sala o catedral), eco,
-  refuerzo de graves, amplitud estéreo, normalizador de volumen y karaoke (quita la voz).
+  refuerzo de graves, amplitud estéreo, compresor, karaoke (quita la voz), trémolo y canales
+  (mono o izquierda/derecha invertidos).
+- **Reproducción** (en la misma ventana de efectos): **transición suave** entre canciones (de 1 a
+  12 segundos, la que termina baja mientras empieza la siguiente), **velocidad** de 0,5× a 2×
+  (conserva el tono; en la app de Mac cambia también el tono) y **nivelar volumen**, que mide cada
+  canción la primera vez que suena para que todas se oigan parejo.
 - **Pantalla clásica**: reloj de siete segmentos con los segmentos apagados visibles (parpadea en
   pausa), título y datos en letra de píxeles y una columna de letras para funciones rápidas:
   **T** tiempo restante, **V** visualizador, **E** ecualizador, **F** efectos y **L** lista.
-- **Visualizador**: barras de espectro u osciloscopio (clic en la pantalla para cambiar).
+- **Visualizador**: barras de espectro u osciloscopio (clic en la pantalla para cambiar). Con
+  **doble clic** (o la tecla **F**) se abre a **pantalla completa** con cuatro efectos animados:
+  ondas, túnel, fuego y estrellas (clic o flechas para cambiar, **Esc** para salir).
 - **Lista de reproducción** con canciones y radios mezcladas, ordenar, mezclar y guardar `.m3u`.
+  En **Mis listas…** guardas la lista con un nombre y la vuelves a abrir cuando quieras.
+- **Historial**: la biblioteca se puede ordenar por **Más escuchadas** e **Historial** (una canción
+  cuenta como escuchada al pasar la mitad o 30 segundos).
+- **Información** de lo que suena (clic en el título o tecla **I**): carátula, álbum, calidad,
+  archivo, cuántas veces la escuchaste y cuándo.
 - **Favoritas** (★) y búsqueda sin tildes en la biblioteca.
 - **Controles del sistema**: teclas multimedia, pantalla de bloqueo y notificación en Android,
   auriculares Bluetooth; se pausa al desconectar los audífonos (APK).
 - **Pieles**: Clásica, Plata, Cobalto, Turquesa y Grafito (en **Ajustes → Piel**), con color de
   pantalla a elección (verde, ámbar, cian, rosa). Todas son originales, dibujadas con CSS.
-- **Atajos de teclado** (Z X C V B, L, espacio, flechas) y
-  **respaldo** de radios, favoritas y ecualizador en un archivo para pasarlos a otro equipo.
+- **Atajos de teclado** (Z X C V B, L, I, F, espacio, flechas) y
+  **respaldo** de radios, favoritas, listas guardadas y ecualizador en un archivo para pasarlos a
+  otro equipo.
 - Funciona **sin conexión** para tu música local. Todo se guarda solo en tu dispositivo.
 
 ## App de escritorio (Mac y Linux)
@@ -84,6 +97,13 @@ sección *Artifacts*:
   cualquier barra de título dorada, tiene sus botones **_** (minimizar) y **✕** (cerrar), y la
   esquina inferior derecha sirve para cambiar el tamaño. El botón **LISTA** oculta la lista y la
   biblioteca y deja solo el reproductor (con **EQ** también puedes ocultar el ecualizador).
+- **Modo persiana:** doble clic en la barra de título del reproductor (o el botón **▴**) lo recoge
+  a una barra delgada con título, controles y tiempo.
+- **Siempre visible** (letra **A** de la pantalla, o **Ajustes → Ventana**): queda encima de las
+  demás ventanas. **Tamaño doble** (letra **D**) o grande (1,5×) para pantallas de alta resolución.
+- **Ícono en la barra de menú** (Mac) o en la bandeja del sistema (Linux) con reproducir/pausa,
+  anterior, siguiente, detener y la canción que suena. En Linux necesita la biblioteca
+  *appindicator* (el `.deb` la instala; en GNOME hace falta la extensión *AppIndicator*).
 - La carpeta **Música** se conecta sola la primera vez; con **Conectar otra carpeta** agregas más
   (un disco externo, por ejemplo). No hay que dar permisos cada vez que la abres.
 - **Agregar canciones** abre el selector del sistema para elegir archivos sueltos (MP3, WAV, M4A,
@@ -196,7 +216,10 @@ Para compilar la app de escritorio: [Rust](https://rustup.rs) y, en Linux,
 ```
 index.html                 Ventanas: reproductor, ecualizador y panel con pestañas
 src/main.ts                Arranque, pestañas, atajos, instalación, botón atrás de Android
-src/lib/engine.ts          Motor de audio (Web Audio: ecualizador, balance, analizador; respaldo sin CORS)
+src/lib/engine.ts          Motor de audio (Web Audio: ecualizador, balance, analizador; respaldo sin CORS;
+                           transición entre canciones, velocidad y nivel)
+src/lib/effects.ts         Efectos (reverberación, eco, graves, estéreo, compresor, karaoke, trémolo)
+src/lib/level.ts           Medición del volumen de cada canción para nivelarlas
 src/lib/player.ts          Controlador: lista, contexto, siguiente/anterior, guardado, respaldo
 src/lib/library.ts         Biblioteca: carpetas del PC, archivos copiados, música del teléfono
 src/lib/id3.ts             Lector de etiquetas ID3 y cuadros MPEG (duración, kbps)
@@ -204,7 +227,7 @@ src/lib/radios.ts          Radios favoritas, M3U/PLS/JSON
 src/lib/radioBrowser.ts    Búsqueda en radio-browser.info con servidores espejo
 src/lib/sequencer.ts       Aleatorio y repetición
 src/lib/mediaSession.ts    Pantalla de bloqueo / notificación / teclas multimedia
-src/ui/*                   Ventanas, listas virtuales, visualizador, ajustes
+src/ui/*                   Ventanas, listas virtuales, visualizador (también a pantalla completa), ajustes
 src/lib/desktop.ts         Puente con la app de escritorio
 public/sw.js               Funcionamiento sin conexión
 src-tauri/                 App de escritorio (Tauri, Rust)
