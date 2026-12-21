@@ -132,6 +132,27 @@
             <button class="tb-btn" id="fx-close" title="Ocultar">✕</button>
           </header>
           <div class="fx-list" id="fx-list"></div>
+          <div class="fx-sep">REPRODUCCIÓN</div>
+          <div class="fx-list" id="fx-play">
+            <div class="fx-row" data-row="crossfade">
+              <button class="tog" data-play="crossfade" title="Transición suave: la canción que termina baja mientras empieza la siguiente">TRANSIC.</button>
+              <input type="range" min="0" max="12" step="1" data-pk="crossfade" aria-label="Segundos de transición" />
+              <span class="fx-val" data-pv="crossfade"></span>
+              <span></span>
+            </div>
+            <div class="fx-row" data-row="speed">
+              <button class="tog" data-play="speed" title="Velocidad de las canciones (clic: volver a normal)">VELOC.</button>
+              <input type="range" min="50" max="200" step="5" data-pk="speed" aria-label="Velocidad" />
+              <span class="fx-val" data-pv="speed"></span>
+              <span></span>
+            </div>
+            <div class="fx-row" data-row="level">
+              <button class="tog" data-play="level" title="Igualar el volumen entre canciones: mide cada canción la primera vez que suena">NIVELAR</button>
+              <span class="fx-desc">Mismo volumen en todas</span>
+              <span class="fx-val" data-pv="level"></span>
+              <span></span>
+            </div>
+          </div>
           <div class="fx-foot">
             <button class="btn-t" id="fx-off" title="Apagar todos los efectos">Apagar todo</button>
             <span class="fx-note" id="fx-note"></span>

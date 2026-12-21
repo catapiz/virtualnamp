@@ -35,6 +35,8 @@ export interface Track {
   mtime: number;
   added: number;
   fav?: boolean;
+  /** Ajuste (dB) para nivelar el volumen con las demás canciones, una vez medido. */
+  gainDb?: number;
   /** content:// en Android; ruta absoluta de un archivo suelto en la app de escritorio. */
   uri?: string;
 }

@@ -1304,6 +1304,15 @@ body.native .titlebar { cursor: default; }
   white-space: nowrap;
 }
 .fx-desc { font: 700 10px/1 var(--ui); color: var(--label); text-shadow: 1px 1px 0 var(--label-shadow); }
+.fx-sep {
+  margin: 8px 0 5px;
+  font: 700 9px/1 var(--ui);
+  letter-spacing: 0.12em;
+  color: var(--label);
+  text-shadow: 1px 1px 0 var(--label-shadow);
+  border-top: 1px solid var(--label-shadow);
+  padding-top: 6px;
+}
 .fx-foot { display: flex; align-items: center; gap: 8px; margin-top: 7px; }
 .fx-note { font: 11px/1.3 var(--ui); color: var(--label); text-shadow: 1px 1px 0 var(--label-shadow); }
 #win-fx[hidden] { display: none; }

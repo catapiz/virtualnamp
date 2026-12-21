@@ -24,4 +24,13 @@ describe("efectos", () => {
     expect(k[0] + k[1]).toBe(0);
     expect(k[2] + k[3]).toBe(0);
   });
+
+  it("mono, canales invertidos y trémolo", () => {
+    expect(stereoMatrix({ ...DEFAULT_FX, channels: { on: true, mode: "mono" } })).toEqual([0.5, 0.5, 0.5, 0.5]);
+    // Invertir: la izquierda sale por la derecha y al revés.
+    expect(stereoMatrix({ ...DEFAULT_FX, channels: { on: true, mode: "invertir" } })).toEqual([0, 1, 1, 0]);
+    const fx = sanitizeFx({ tremolo: { on: true, amount: 0.3, speed: "turbo" }, channels: { on: true, mode: "raro" } });
+    expect(fx.tremolo).toEqual({ on: true, amount: 0.3, speed: "medio" });
+    expect(fx.channels).toEqual({ on: true, mode: "mono" });
+  });
 });

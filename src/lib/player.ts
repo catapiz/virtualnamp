@@ -76,12 +76,14 @@ export class Player extends Emitter<PlayerEvents> {
     e.setBalance(this.settings.balance);
     e.setEq(this.settings.eq);
     e.setFx(this.settings.fx);
+    e.setRate(this.settings.speed);
     e.compat = this.settings.compat;
     this.trackSeq.shuffle = this.settings.shuffle;
     this.trackSeq.repeat = this.settings.repeat;
     this.stationSeq.repeat = "all";
 
     e.on("state", (s) => {
+      this.xfading = false;
       if (s === "playing") {
         this.failures = 0;
         this.error = undefined;
@@ -89,7 +91,10 @@ export class Player extends Emitter<PlayerEvents> {
       this.emit("state", s);
       this.syncMediaSession();
     });
-    e.on("time", (t) => this.emit("time", t));
+    e.on("time", (t) => {
+      this.emit("time", t);
+      this.maybeCrossfade(t);
+    });
     e.on("duration", (d) => {
       const cur = this.current;
       if (cur?.item.kind === "track" && d > 0 && this.info) {
@@ -176,6 +181,7 @@ export class Player extends Emitter<PlayerEvents> {
   private async loadKey(key: string): Promise<void> {
     const item = this.resolve(key);
     if (!item) {
+      this.engine.fadeNext = 0;
       this.emit("toast", "Ese elemento ya no está disponible");
       this.skipAfterError();
       return;
@@ -225,6 +231,7 @@ export class Player extends Emitter<PlayerEvents> {
         media = await this.library.open(item.track);
       } catch (e) {
         if (token !== this.loadToken) return;
+        this.engine.fadeNext = 0;
         this.engine.clear();
         this.error = (e as Error).message || "No se pudo abrir la canción";
         this.emit("toast", this.error);
@@ -237,7 +244,10 @@ export class Player extends Emitter<PlayerEvents> {
         return;
       }
       if (media.revoke) this.objectUrl = media.url;
-      this.engine.load(media.url, false, media.url, item.track.size, item.track.duration);
+      const tr = item.track;
+      this.engine.prepareLevel(this.settings.level ? (tr.gainDb ?? 0) : 0);
+      const loaded = this.engine.load(media.url, false, media.url, tr.size, tr.duration);
+      if (this.settings.level && tr.gainDb == null) void loaded.then((ok) => ok && this.measure(token, tr, media.url));
       // Carátula y datos exactos del archivo, sin frenar el arranque.
       if (/\.mp3$/i.test(item.track.name) || media.type === "audio/mpeg") {
         readMeta(media.src, { cover: true })
@@ -258,9 +268,41 @@ export class Player extends Emitter<PlayerEvents> {
       if (isPlaylistUrl(url)) url = (await resolvePlaylist(url)) ?? url;
       if (token !== this.loadToken) return;
       // En la app de escritorio la radio pasa por el servidor local (si falla, se intenta directo).
+      this.engine.prepareLevel(0);
       const ok = await this.engine.load(isDesktop ? radioUrl(url) : url, true, url);
       if (ok && st.uuid) countClick(st.uuid);
     }
+  }
+
+  /** Mide el volumen de la canción (una sola vez) para nivelarla con las demás. */
+  private measure(token: number, tr: Track, url: string): void {
+    // Muy grandes no: habría que decodificarlas enteras en memoria.
+    if (tr.size > 40 * 1024 * 1024 || (tr.duration ?? 0) > 15 * 60) return;
+    setTimeout(async () => {
+      if (token !== this.loadToken) return;
+      const db = await this.engine.measureLevel(url);
+      if (db == null) return;
+      this.library.update(tr.id, { gainDb: db });
+      tr.gainDb = db;
+      if (token === this.loadToken && this.settings.level) this.engine.setLevel(db);
+    }, 1200);
+  }
+
+  /** Ya se pidió la transición y la canción nueva aún no empieza a cargar. */
+  private xfading = false;
+  /** Al acercarse el final de una canción empieza la siguiente con transición suave. */
+  private maybeCrossfade(t: number): void {
+    const secs = this.settings.crossfade;
+    const cur = this.current;
+    if (!secs || cur?.item.kind !== "track" || this.xfading || !this.engine.canCrossfade) return;
+    const d = this.engine.duration;
+    if (!d || d < secs * 2 + 4) return;
+    if ((d - t) / this.engine.speed > secs) return;
+    const seq = this.seqFor(this.context);
+    if (!seq.hasNext(true) || seq.repeat === "one") return;
+    this.xfading = true;
+    this.engine.fadeNext = secs;
+    this.next(true);
   }
 
   /** Tras un error salta a la siguiente pista (máx. 5 seguidas) para no quedarse trabado. */
@@ -345,7 +387,9 @@ export class Player extends Emitter<PlayerEvents> {
   }
 
   private releaseUrls(): void {
-    if (this.objectUrl) URL.revokeObjectURL(this.objectUrl);
+    const old = this.objectUrl;
+    // Durante una transición la canción anterior sigue sonando unos segundos más.
+    if (old) setTimeout(() => URL.revokeObjectURL(old), this.engine.fadeNext ? (this.engine.fadeNext + 2) * 1000 : 0);
     if (this.cover) URL.revokeObjectURL(this.cover);
     this.objectUrl = undefined;
     this.cover = undefined;
@@ -378,6 +422,13 @@ export class Player extends Emitter<PlayerEvents> {
     if (key === "balance") e.setBalance(value as number);
     if (key === "eq") e.setEq(value as Settings["eq"]);
     if (key === "fx") e.setFx(value as Settings["fx"]);
+    if (key === "speed") e.setRate(value as number);
+    if (key === "level") {
+      const cur = this.current?.item;
+      const tr = cur?.kind === "track" ? cur.track : undefined;
+      e.setLevel(value && tr ? (tr.gainDb ?? 0) : 0);
+      if (value && tr && tr.gainDb == null && e.src) this.measure(this.loadToken, tr, e.src);
+    }
     if (key === "compat") e.compat = value as boolean;
     if (key === "shuffle") this.trackSeq.setShuffle(value as boolean);
     if (key === "repeat") this.trackSeq.repeat = value as Settings["repeat"];

@@ -69,6 +69,14 @@ export class Sequencer {
     return this.current();
   }
 
+  /** true si `next(auto)` daría una pista (sin avanzar). */
+  hasNext(auto = false): boolean {
+    const n = this.ids.length;
+    if (n === 0) return false;
+    if (this.pos < 0 || (auto && this.repeat === "one") || this.pos + 1 < n) return true;
+    return !(auto && this.repeat === "off");
+  }
+
   prev(): string | undefined {
     const n = this.ids.length;
     if (n === 0) return undefined;

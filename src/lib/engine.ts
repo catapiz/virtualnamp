@@ -8,6 +8,10 @@
  *   (si no, sonarían en silencio) y en "modo compatible".
  * Si una emisora falla por la vía con Web Audio, se reintenta sola por la vía directa.
  *
+ * Para la transición suave entre canciones hay dos elementos con Web Audio que se turnan: el que
+ * sale baja de volumen mientras el nuevo sube. Cada uno tiene su ganancia de transición y su
+ * ganancia de nivel (para igualar el volumen entre canciones).
+ *
  * Modo `decode` (app de escritorio en Mac): el WebKit de macOS acelera y frena el audio que pasa de
  * un <audio> a Web Audio. Ahí las canciones se decodifican enteras y suenan con un
  * AudioBufferSourceNode (velocidad exacta, con ecualizador); las radios van por la vía directa.
@@ -15,6 +19,7 @@
 import { Emitter } from "./emitter";
 import { DEFAULT_FX, Effects, type FxState } from "./effects";
 import { EQ_BANDS, type EqState } from "./eq";
+import { levelGainDb } from "./level";
 
 export type EngineState = "stopped" | "loading" | "playing" | "paused" | "error";
 
@@ -33,8 +38,12 @@ const MAX_DECODE_SECONDS = 25 * 60;
 const MAX_DECODE_BYTES = 120 * 1024 * 1024;
 
 export class AudioEngine extends Emitter<Events> {
-  readonly graphEl: HTMLAudioElement;
+  private graphEls: HTMLAudioElement[];
+  private gIdx = 0;
   readonly plainEl: HTMLAudioElement;
+  /** Ganancias por elemento con Web Audio: transición y nivel. */
+  private chan: GainNode[] = [];
+  private lvl: GainNode[] = [];
   private el: HTMLAudioElement;
   private ctx?: AudioContext;
   private preamp?: GainNode;
@@ -55,6 +64,16 @@ export class AudioEngine extends Emitter<Events> {
   private fx: FxState = DEFAULT_FX;
   private effects?: Effects;
   private balance = 0;
+  /** Velocidad (1 = normal). */
+  private rate = 1;
+  /** Ganancia lineal para igualar el volumen de la canción actual. */
+  private level = 1;
+  /** La próxima `load` hace transición de estos segundos (lo pide el reproductor). */
+  fadeNext = 0;
+  private fadeIn = 0;
+  private outgoing?: { el?: HTMLAudioElement; node?: AudioBufferSourceNode; fade: GainNode; extra?: GainNode; timer: number };
+  private bufFade?: GainNode;
+  private bufLevel?: GainNode;
 
   /** Ver comentario del archivo. */
   decode = false;
@@ -71,9 +90,23 @@ export class AudioEngine extends Emitter<Events> {
 
   constructor() {
     super();
-    this.graphEl = this.makeEl(true);
+    this.graphEls = [this.makeEl(true), this.makeEl(true)];
     this.plainEl = this.makeEl(false);
-    this.el = this.graphEl;
+    this.el = this.graphEls[0];
+  }
+
+  /** Elemento con Web Audio que toca ahora (o el que se usará). */
+  get graphEl(): HTMLAudioElement {
+    return this.graphEls[this.gIdx];
+  }
+
+  /** true si la canción actual puede hacer transición suave a la siguiente. */
+  get canCrossfade(): boolean {
+    return !this.live && this.usingGraph && this.state === "playing";
+  }
+
+  get speed(): number {
+    return this.live ? 1 : this.rate;
   }
 
   get usingGraph(): boolean {
@@ -82,7 +115,7 @@ export class AudioEngine extends Emitter<Events> {
 
   get currentTime(): number {
     if (this.buffered) {
-      const t = this.bufNode && this.ctx ? this.bufOffset + (this.ctx.currentTime - this.bufStartedAt) : this.bufOffset;
+      const t = this.bufNode && this.ctx ? this.bufOffset + (this.ctx.currentTime - this.bufStartedAt) * this.rate : this.bufOffset;
       return Math.max(0, Math.min(t, this.buf?.duration ?? t));
     }
     return this.el.currentTime || 0;
@@ -150,8 +183,16 @@ export class AudioEngine extends Emitter<Events> {
     if (!AC) return false;
     try {
       const ctx = new AC({ latencyHint: "playback" });
-      const source = ctx.createMediaElementSource(this.graphEl);
       const preamp = ctx.createGain();
+      this.chan = [];
+      this.lvl = [];
+      for (const el of this.graphEls) {
+        const fade = ctx.createGain();
+        const lvl = ctx.createGain();
+        ctx.createMediaElementSource(el).connect(fade).connect(lvl).connect(preamp);
+        this.chan.push(fade);
+        this.lvl.push(lvl);
+      }
       const bufGain = ctx.createGain();
       bufGain.gain.value = this.volume;
       bufGain.connect(preamp);
@@ -166,7 +207,7 @@ export class AudioEngine extends Emitter<Events> {
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 2048;
       analyser.smoothingTimeConstant = 0.72;
-      let node: AudioNode = source.connect(preamp);
+      let node: AudioNode = preamp;
       for (const f of filters) node = node.connect(f);
       const fx = new Effects(ctx);
       node.connect(fx.input);
@@ -202,6 +243,11 @@ export class AudioEngine extends Emitter<Events> {
    */
   async load(src: string, live: boolean, direct = src, sizeHint = 0, durationHint = 0): Promise<boolean> {
     const token = ++this.token;
+    const fade = this.fadeNext;
+    this.fadeNext = 0;
+    this.fadeIn = 0;
+    if (fade > 0 && !live && this.ctx && this.state === "playing" && this.usingGraph) this.beginFadeOut(fade);
+    else this.endOutgoing();
     this.unload();
     if (this.decode && live) {
       // Mac: las radios suenan directo (por Web Audio cambiarían de velocidad).
@@ -304,7 +350,14 @@ export class AudioEngine extends Emitter<Events> {
     this.stopNode();
     const node = ctx.createBufferSource();
     node.buffer = this.buf;
-    node.connect(this.bufGain!);
+    node.playbackRate.value = this.rate;
+    const fade = ctx.createGain();
+    const lvl = ctx.createGain();
+    lvl.gain.value = this.level;
+    node.connect(fade).connect(lvl).connect(this.bufGain!);
+    this.rampIn(fade);
+    this.bufFade = fade;
+    this.bufLevel = lvl;
     node.onended = () => {
       if (node !== this.bufNode) return;
       this.bufNode = undefined;
@@ -341,11 +394,88 @@ export class AudioEngine extends Emitter<Events> {
       }
       n.disconnect();
     }
+    this.bufFade?.disconnect();
+    this.bufLevel?.disconnect();
+    this.bufFade = this.bufLevel = undefined;
+  }
+
+  /** Sube desde cero si viene de una transición; si no, deja la ganancia en 1. */
+  private rampIn(g: GainNode): void {
+    const ctx = this.ctx!;
+    const t = ctx.currentTime;
+    g.gain.cancelScheduledValues(t);
+    if (this.fadeIn > 0) {
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(1, t + this.fadeIn);
+      this.fadeIn = 0;
+    } else g.gain.setValueAtTime(1, t);
+  }
+
+  /** La canción actual empieza a bajar y sigue sonando aparte mientras arranca la siguiente. */
+  private beginFadeOut(seconds: number): void {
+    this.endOutgoing();
+    const ctx = this.ctx!;
+    let out: typeof this.outgoing;
+    if (this.buffered && this.bufNode && this.bufFade) {
+      const node = this.bufNode;
+      node.onended = null;
+      out = { node, fade: this.bufFade, extra: this.bufLevel, timer: 0 };
+      // Se suelta sin detenerlo: stopNode ya no lo toca.
+      this.bufNode = undefined;
+      this.bufFade = this.bufLevel = undefined;
+      clearInterval(this.bufTimer);
+    } else if (this.el !== this.plainEl) {
+      out = { el: this.el, fade: this.chan[this.gIdx], timer: 0 };
+      this.gIdx = 1 - this.gIdx;
+    } else return;
+    const g = out.fade.gain;
+    const t = ctx.currentTime;
+    g.cancelScheduledValues(t);
+    g.setValueAtTime(g.value, t);
+    g.linearRampToValueAtTime(0, t + seconds);
+    out.timer = window.setTimeout(() => this.endOutgoing(), seconds * 1000 + 150);
+    this.outgoing = out;
+    this.fadeIn = seconds;
+  }
+
+  /** Termina de golpe la canción que estaba saliendo. */
+  private endOutgoing(): void {
+    const o = this.outgoing;
+    if (!o) return;
+    this.outgoing = undefined;
+    clearTimeout(o.timer);
+    if (o.node) {
+      try {
+        o.node.stop();
+      } catch {
+        /* ya terminó */
+      }
+      o.node.disconnect();
+      o.fade.disconnect();
+      o.extra?.disconnect();
+    }
+    if (o.el) {
+      o.el.pause();
+      o.el.removeAttribute("src");
+      o.el.load();
+      if (this.ctx) {
+        o.fade.gain.cancelScheduledValues(this.ctx.currentTime);
+        o.fade.gain.setValueAtTime(1, this.ctx.currentTime);
+      }
+    }
   }
 
   private async start(el: HTMLAudioElement, src: string, token: number): Promise<boolean> {
     el.src = src;
     el.volume = this.volume;
+    this.applyRate(el);
+    const gi = this.graphEls.indexOf(el);
+    if (gi >= 0 && this.ctx) {
+      this.rampIn(this.chan[gi]);
+      const g = this.lvl[gi].gain;
+      g.cancelScheduledValues(this.ctx.currentTime);
+      g.setValueAtTime(this.level, this.ctx.currentTime);
+    } else this.fadeIn = 0;
     try {
       if (this.ctx && el === this.graphEl && this.ctx.state !== "running") await this.ctx.resume().catch(() => {});
       await el.play();
@@ -410,6 +540,7 @@ export class AudioEngine extends Emitter<Events> {
   }
 
   pause(): void {
+    this.endOutgoing();
     if (this.decode && !this.live && !this.buffered && this.state === "loading" && this.el !== this.plainEl) {
       this.token++;
       this.setState("paused");
@@ -436,6 +567,7 @@ export class AudioEngine extends Emitter<Events> {
 
   stop(): void {
     this.token++;
+    this.endOutgoing();
     if (this.buffered) {
       // Se conserva la canción decodificada para volver a darle play sin esperar.
       this.stopNode();
@@ -471,7 +603,8 @@ export class AudioEngine extends Emitter<Events> {
     this.stopNode();
     this.buffered = false;
     this.bufOffset = 0;
-    for (const el of [this.graphEl, this.plainEl]) {
+    for (const el of [...this.graphEls, this.plainEl]) {
+      if (el === this.outgoing?.el) continue;
       el.pause();
       if (el.hasAttribute("src")) {
         el.removeAttribute("src");
@@ -482,9 +615,78 @@ export class AudioEngine extends Emitter<Events> {
 
   setVolume(v: number): void {
     this.volume = Math.max(0, Math.min(1, v));
-    this.graphEl.volume = this.volume;
+    for (const el of this.graphEls) el.volume = this.volume;
     this.plainEl.volume = this.volume;
     if (this.bufGain && this.ctx) this.bufGain.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.02);
+  }
+
+  /** Velocidad de reproducción (0,5 a 2). En Mac (canciones decodificadas) también cambia el tono. */
+  setRate(r: number): void {
+    const rate = Math.max(0.5, Math.min(2, Number.isFinite(r) ? r : 1));
+    if (this.buffered && this.bufNode && this.ctx) {
+      // Se fija la posición antes de cambiar la velocidad para que el tiempo siga exacto.
+      this.bufOffset = this.currentTime;
+      this.bufStartedAt = this.ctx.currentTime;
+      this.bufNode.playbackRate.setValueAtTime(rate, this.ctx.currentTime);
+    }
+    this.rate = rate;
+    this.applyRate(this.el);
+  }
+
+  private applyRate(el: HTMLAudioElement): void {
+    const r = this.live ? 1 : this.rate;
+    const a = el as HTMLAudioElement & { webkitPreservesPitch?: boolean };
+    a.preservesPitch = true;
+    a.webkitPreservesPitch = true;
+    el.defaultPlaybackRate = r;
+    el.playbackRate = r;
+  }
+
+  /** Nivel (dB) para igualar el volumen de la canción actual con las demás. 0 = sin cambio. */
+  setLevel(db: number): void {
+    this.prepareLevel(db);
+    this.applyLevel(false);
+  }
+
+  /** Nivel para la próxima canción que se cargue (no toca la que suena). */
+  prepareLevel(db: number): void {
+    this.level = Math.pow(10, Math.max(-15, Math.min(12, Number.isFinite(db) ? db : 0)) / 20);
+  }
+
+  private applyLevel(now: boolean): void {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    const g = this.buffered ? this.bufLevel : this.lvl[this.graphEls.indexOf(this.el)];
+    if (!g) return;
+    if (now) {
+      g.gain.cancelScheduledValues(t);
+      g.gain.setValueAtTime(this.level, t);
+    } else g.gain.setTargetAtTime(this.level, t, 0.4);
+  }
+
+  /**
+   * Mide el volumen de una canción para nivelarla (dB a sumar) o null si no se pudo.
+   * Si la canción ya está decodificada (Mac) no se vuelve a leer.
+   */
+  async measureLevel(src: string): Promise<number | null> {
+    if (!this.ctx) return null;
+    try {
+      let buf = this.bufUrl === src ? this.buf : undefined;
+      if (!buf) {
+        const res = await fetch(src);
+        if (!res.ok) return null;
+        const data = await res.arrayBuffer();
+        const ctx = this.ctx;
+        buf = await new Promise<AudioBuffer>((resolve, reject) => {
+          const pr = ctx.decodeAudioData(data, resolve, reject);
+          pr?.catch?.(reject);
+        });
+      }
+      const chs = Array.from({ length: buf.numberOfChannels }, (_, i) => buf!.getChannelData(i));
+      return levelGainDb(chs);
+    } catch {
+      return null;
+    }
   }
 
   setBalance(b: number): void {

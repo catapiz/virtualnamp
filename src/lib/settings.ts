@@ -33,6 +33,12 @@ export interface Settings {
   zoom: number;
   /** App de escritorio: mostrar el panel de lista y biblioteca (si no, solo el reproductor). */
   showPanel: boolean;
+  /** Segundos de transición suave entre canciones (0 = sin transición). */
+  crossfade: number;
+  /** Igualar el volumen entre canciones. */
+  level: boolean;
+  /** Velocidad de reproducción de las canciones (1 = normal). */
+  speed: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -57,6 +63,9 @@ export const DEFAULT_SETTINGS: Settings = {
   onTop: false,
   zoom: 1,
   showPanel: true,
+  crossfade: 0,
+  level: false,
+  speed: 1,
 };
 
 const KEY = "virtualnamp.settings.v1";
@@ -73,6 +82,9 @@ export function loadSettings(): Settings {
   s.fx = sanitizeFx(raw.fx);
   if (![1, 1.5, 2].includes(s.zoom)) s.zoom = 1;
   s.shade = s.shade === true;
+  s.level = s.level === true;
+  s.crossfade = Math.round(num(s.crossfade, 0, 12, 0));
+  s.speed = Math.round(num(s.speed, 0.5, 2, 1) * 20) / 20;
   s.onTop = s.onTop === true;
   s.volume = num(s.volume, 0, 1, DEFAULT_SETTINGS.volume);
   s.balance = num(s.balance, -1, 1, 0);

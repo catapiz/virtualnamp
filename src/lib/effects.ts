@@ -1,11 +1,14 @@
 /**
  * Efectos de sonido (Web Audio), después del ecualizador:
- * graves → normalizador → estéreo (amplitud o karaoke) → eco y reverberación sumados a la señal.
+ * graves → normalizador → estéreo (amplitud, karaoke, mono o canales invertidos) → trémolo →
+ * eco y reverberación sumados a la señal.
  * Todo se ajusta con parámetros; el eco y la reverberación solo se conectan cuando están activos.
  */
 
 export type RoomSize = "cuarto" | "sala" | "catedral";
 export type EchoTime = "corto" | "medio" | "largo";
+export type TremoloSpeed = "lento" | "medio" | "rapido";
+export type ChannelMode = "mono" | "invertir";
 
 export interface FxState {
   reverb: { on: boolean; amount: number; size: RoomSize };
@@ -14,7 +17,12 @@ export interface FxState {
   wide: { on: boolean; amount: number };
   normalize: { on: boolean };
   karaoke: { on: boolean };
+  tremolo: { on: boolean; amount: number; speed: TremoloSpeed };
+  channels: { on: boolean; mode: ChannelMode };
 }
+
+/** Efectos que usan la misma mezcla estéreo: solo uno a la vez. */
+export const STEREO_FX = ["wide", "karaoke", "channels"] as const;
 
 export const DEFAULT_FX: FxState = {
   reverb: { on: false, amount: 0.35, size: "sala" },
@@ -23,7 +31,11 @@ export const DEFAULT_FX: FxState = {
   wide: { on: false, amount: 0.5 },
   normalize: { on: false },
   karaoke: { on: false },
+  tremolo: { on: false, amount: 0.5, speed: "medio" },
+  channels: { on: false, mode: "mono" },
 };
+
+const TREMOLO_HZ: Record<TremoloSpeed, number> = { lento: 2.5, medio: 5, rapido: 9 };
 
 const ROOM_SECONDS: Record<RoomSize, number> = { cuarto: 0.8, sala: 2, catedral: 4.2 };
 const ECHO_SECONDS: Record<EchoTime, number> = { corto: 0.16, medio: 0.32, largo: 0.55 };
@@ -45,6 +57,8 @@ export function sanitizeFx(raw: unknown): FxState {
     wide: { on: on("wide"), amount: clamp01(r.wide?.amount, d.wide.amount) },
     normalize: { on: on("normalize") },
     karaoke: { on: on("karaoke") },
+    tremolo: { on: on("tremolo"), amount: clamp01(r.tremolo?.amount, d.tremolo.amount), speed: pick(r.tremolo?.speed, ["lento", "medio", "rapido"] as const, d.tremolo.speed) },
+    channels: { on: on("channels"), mode: pick(r.channels?.mode, ["mono", "invertir"] as const, d.channels.mode) },
   };
 }
 
@@ -58,6 +72,7 @@ export function anyFxOn(fx: FxState): boolean {
  */
 export function stereoMatrix(fx: FxState): [number, number, number, number] {
   if (fx.karaoke.on) return [1, -1, 1, -1];
+  if (fx.channels.on) return fx.channels.mode === "mono" ? [0.5, 0.5, 0.5, 0.5] : [0, 1, 1, 0];
   if (fx.wide.on) {
     const w = 1 + fx.wide.amount; // 1 = normal, 2 = el doble de ancho
     const a = (1 + w) / 2;
@@ -90,6 +105,9 @@ export class Effects {
   private makeup: GainNode;
   private mx: GainNode[];
   private stereoOut: GainNode;
+  private trem: GainNode;
+  private lfo: OscillatorNode;
+  private lfoDepth: GainNode;
   private delay: DelayNode;
   private feedback: GainNode;
   private echoWet: GainNode;
@@ -125,7 +143,15 @@ export class Effects {
     this.stereoOut = c.createGain();
     this.output = c.createGain();
     this.input.connect(this.bass).connect(this.comp).connect(this.makeup).connect(up).connect(split);
-    merge.connect(this.stereoOut).connect(this.output);
+    // Trémolo: un oscilador lento sube y baja el volumen.
+    this.trem = c.createGain();
+    this.lfo = c.createOscillator();
+    this.lfo.type = "sine";
+    this.lfoDepth = c.createGain();
+    this.lfoDepth.gain.value = 0;
+    this.lfo.connect(this.lfoDepth).connect(this.trem.gain);
+    this.lfo.start();
+    merge.connect(this.trem).connect(this.stereoOut).connect(this.output);
 
     this.delay = c.createDelay(1.5);
     this.feedback = c.createGain();
@@ -155,6 +181,12 @@ export class Effects {
     set(this.makeup.gain, n ? 1.6 : 1);
 
     stereoMatrix(fx).forEach((v, i) => set(this.mx[i].gain, v));
+
+    // Trémolo: el volumen oscila entre 1 y 1 − profundidad.
+    const depth = fx.tremolo.on ? 0.15 + fx.tremolo.amount * 0.75 : 0;
+    set(this.trem.gain, 1 - depth / 2);
+    set(this.lfoDepth.gain, depth / 2);
+    set(this.lfo.frequency, TREMOLO_HZ[fx.tremolo.speed]);
 
     // Eco
     if (fx.echo.on && !this.echoLinked) {
