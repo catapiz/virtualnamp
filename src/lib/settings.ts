@@ -27,6 +27,10 @@ export interface Settings {
   showEq: boolean;
   fx: FxState;
   showFx: boolean;
+  /** App de escritorio: ventana en modo persiana, siempre visible y zoom. */
+  shade: boolean;
+  onTop: boolean;
+  zoom: number;
   /** App de escritorio: mostrar el panel de lista y biblioteca (si no, solo el reproductor). */
   showPanel: boolean;
 }
@@ -49,6 +53,9 @@ export const DEFAULT_SETTINGS: Settings = {
   showEq: true,
   fx: DEFAULT_FX,
   showFx: false,
+  shade: false,
+  onTop: false,
+  zoom: 1,
   showPanel: true,
 };
 
@@ -64,6 +71,9 @@ export function loadSettings(): Settings {
   const s = { ...DEFAULT_SETTINGS, ...raw };
   s.eq = sanitizeEq(raw.eq ?? DEFAULT_EQ);
   s.fx = sanitizeFx(raw.fx);
+  if (![1, 1.5, 2].includes(s.zoom)) s.zoom = 1;
+  s.shade = s.shade === true;
+  s.onTop = s.onTop === true;
   s.volume = num(s.volume, 0, 1, DEFAULT_SETTINGS.volume);
   s.balance = num(s.balance, -1, 1, 0);
   if (!["off", "all", "one"].includes(s.repeat)) s.repeat = "all";

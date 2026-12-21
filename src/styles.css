@@ -1441,3 +1441,57 @@ body.native .titlebar { cursor: default; }
   .time[data-len="9"] { font-size: 16px; }
   .marquee { font-size: 12px; }
 }
+
+/* ================= Modo persiana (app de escritorio) ================= */
+.shade-bar { display: none; }
+body.shade #win-main > :not(.titlebar),
+body.shade #win-eq,
+body.shade #win-fx,
+body.shade .col-right { display: none !important; }
+body.shade #win-main { padding-bottom: 0; }
+body.shade #win-main .titlebar { height: 20px; margin-bottom: 0; }
+body.shade #win-main .grip,
+body.shade #win-main .wtitle { display: none; }
+body.shade .shade-bar {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  height: 14px;
+}
+.sh-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  font: 400 9px/14px var(--px);
+  text-transform: uppercase;
+  color: var(--lcd);
+  background: var(--screen);
+  border: 1px solid var(--edge);
+  padding: 0 4px;
+}
+.sh-btns { display: inline-flex; gap: 1px; flex: none; }
+.sh-btns button {
+  width: 14px;
+  height: 12px;
+  padding: 0;
+  border: 1px solid var(--edge);
+  border-radius: min(var(--r), 2px);
+  background: linear-gradient(var(--btn1), var(--btn2));
+  color: var(--btn-ink);
+  display: grid;
+  place-items: center;
+}
+.sh-btns svg { width: 7px; height: 7px; }
+.sh-time {
+  flex: none;
+  font: 700 10px/14px var(--seg);
+  color: var(--lcd);
+  background: var(--screen);
+  border: 1px solid var(--edge);
+  padding: 0 4px;
+}
+.clutter button[hidden] { display: none; }

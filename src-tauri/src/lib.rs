@@ -19,7 +19,10 @@ use std::time::{Duration, UNIX_EPOCH};
 
 use serde::Serialize;
 use tauri::webview::Color;
-use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::image::Image;
+use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
+use tauri::tray::TrayIconBuilder;
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, Wry};
 use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
 
 const AUDIO_EXT: &[&str] = &["mp3", "m4a", "aac", "ogg", "oga", "opus", "flac", "wav", "weba", "webm"];
@@ -378,10 +381,76 @@ fn serve_radio(u: Option<String>, agent: &ureq::Agent) -> Response<Body> {
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
+/// Línea de "sonando ahora" del menú de la barra de menú / bandeja (para cambiarle el texto).
+struct TrayState(Mutex<Option<MenuItem<Wry>>>);
+
+/// Actualiza el menú de la barra de menú con la canción actual.
+#[tauri::command]
+fn tray_now(app: AppHandle, text: String) {
+    let text: String = text.chars().take(80).collect();
+    let label = if text.is_empty() { "VirtualNamp".to_string() } else { text };
+    if let Some(item) = app.state::<TrayState>().0.lock().unwrap().as_ref() {
+        let _ = item.set_text(&label);
+    }
+    if let Some(tray) = app.tray_by_id("main") {
+        let _ = tray.set_tooltip(Some(&label));
+    }
+}
+
+/// En Linux el ícono de bandeja necesita libappindicator; sin ella, se omite (no se cae la app).
+fn tray_supported() -> bool {
+    if !cfg!(target_os = "linux") {
+        return true;
+    }
+    let names = ["libayatana-appindicator3.so.1", "libappindicator3.so.1"];
+    let dirs = ["/usr/lib", "/usr/lib64", "/usr/lib/x86_64-linux-gnu", "/usr/lib/aarch64-linux-gnu", "/usr/local/lib"];
+    std::env::var("APPDIR").is_ok()
+        || dirs.iter().any(|d| names.iter().any(|n| Path::new(d).join(n).exists()))
+}
+
+/// Ícono en la barra de menú (Mac) o en la bandeja (Linux) con los controles básicos.
+fn build_tray(app: &tauri::App) -> tauri::Result<()> {
+    let h = app.handle();
+    let now = MenuItem::with_id(h, "now", "VirtualNamp", false, None::<&str>)?;
+    let items = [
+        MenuItem::with_id(h, "toggle", "Reproducir / Pausa", true, None::<&str>)?,
+        MenuItem::with_id(h, "prev", "Anterior", true, None::<&str>)?,
+        MenuItem::with_id(h, "next", "Siguiente", true, None::<&str>)?,
+        MenuItem::with_id(h, "stop", "Detener", true, None::<&str>)?,
+    ];
+    let show = MenuItem::with_id(h, "show", "Mostrar VirtualNamp", true, None::<&str>)?;
+    let quit = MenuItem::with_id(h, "quit", "Salir", true, None::<&str>)?;
+    let sep1 = PredefinedMenuItem::separator(h)?;
+    let sep2 = PredefinedMenuItem::separator(h)?;
+    let menu = Menu::with_items(h, &[&now, &sep1, &items[0], &items[1], &items[2], &items[3], &sep2, &show, &quit])?;
+    TrayIconBuilder::with_id("main")
+        .icon(Image::from_bytes(include_bytes!("../icons/tray.png"))?)
+        .tooltip("VirtualNamp")
+        .menu(&menu)
+        .show_menu_on_left_click(true)
+        .on_menu_event(|app, ev| match ev.id().as_ref() {
+            "show" => {
+                if let Some(w) = app.get_webview_window("main") {
+                    let _ = w.unminimize();
+                    let _ = w.show();
+                    let _ = w.set_focus();
+                }
+            }
+            "quit" => app.exit(0),
+            id => {
+                let _ = app.emit("tray", id.to_string());
+            }
+        })
+        .build(app)?;
+    *app.state::<TrayState>().0.lock().unwrap() = Some(now);
+    Ok(())
+}
+
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .invoke_handler(tauri::generate_handler![server_info, music_dir, allow_roots, scan_dir, stat_files])
+        .manage(TrayState(Mutex::new(None)))
+        .invoke_handler(tauri::generate_handler![server_info, music_dir, allow_roots, scan_dir, stat_files, tray_now])
         .setup(|app| {
             let roots: Roots = Arc::new(Mutex::new(HashSet::new()));
             let token = random_token();
@@ -395,10 +464,15 @@ pub fn run() {
                 .decorations(false)
                 .shadow(true)
                 .inner_size(470.0, 820.0)
-                .min_inner_size(430.0, 150.0)
+                .min_inner_size(300.0, 20.0)
                 .background_color(Color(13, 15, 20, 255))
                 .disable_drag_drop_handler()
                 .build()?;
+            if tray_supported() {
+                if let Err(e) = build_tray(app) {
+                    eprintln!("sin ícono en la barra de menú: {e}");
+                }
+            }
             Ok(())
         })
         .run(tauri::generate_context!())

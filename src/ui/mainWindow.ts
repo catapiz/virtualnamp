@@ -10,6 +10,14 @@ export function mountMainWindow(p: Player, openMusic: () => void): Visualizer {
   const time = $<HTMLButtonElement>("#time");
   const timeVal = $(".tv", time);
   const timeGhost = $(".tg", time);
+  const shTime = $("#sh-time");
+  // Barra del modo persiana (app de escritorio): título, controles y tiempo en una línea.
+  const shIcons: Record<string, string> = { prev: ICONS.prev, play: ICONS.play, pause: ICONS.pause, stop: ICONS.stop, next: ICONS.next };
+  document.querySelectorAll<HTMLButtonElement>("[data-sh]").forEach((b) => (b.innerHTML = shIcons[b.dataset.sh!]));
+  $("#shade-bar").addEventListener("click", (e) => {
+    const a = (e.target as HTMLElement).closest<HTMLElement>("[data-sh]")?.dataset.sh;
+    if (a) $(`#b-${a}`).click();
+  });
   const stIcon = $("#st-icon");
   const marquee = $("#marquee");
   const mqInner = $(".marquee-inner", marquee);
@@ -98,6 +106,7 @@ export function mountMainWindow(p: Player, openMusic: () => void): Visualizer {
     const text = lcdTime(rem ? Math.max(0, d - t) : t, rem);
     if (timeVal.textContent !== text) {
       timeVal.textContent = text;
+      shTime.textContent = text;
       timeGhost.textContent = lcdGhost(text);
       // Con horas (1:39:05) o el signo menos, las cifras se achican para caber en la pantalla.
       time.dataset.len = String(text.length);
@@ -112,6 +121,8 @@ export function mountMainWindow(p: Player, openMusic: () => void): Visualizer {
     if (k === "v") $("#vis").click();
     if (k === "e") p.set("showEq", !p.settings.showEq);
     if (k === "f") p.set("showFx", !p.settings.showFx);
+    if (k === "a") p.set("onTop", !p.settings.onTop);
+    if (k === "d") p.set("zoom", p.settings.zoom === 1 ? 2 : 1);
     if (k === "l") {
       if (isDesktop) p.set("showPanel", !p.settings.showPanel);
       else document.querySelector<HTMLButtonElement>("[data-tab=lista]")?.click();
@@ -125,6 +136,8 @@ export function mountMainWindow(p: Player, openMusic: () => void): Visualizer {
       e: p.settings.showEq,
       f: p.settings.showFx || Object.values(p.settings.fx).some((x) => x.on),
       l: isDesktop ? p.settings.showPanel : p.settings.tab === "lista",
+      a: p.settings.onTop,
+      d: p.settings.zoom !== 1,
     };
     clutter.querySelectorAll<HTMLElement>("[data-cb]").forEach((b) => b.classList.toggle("on", !!on[b.dataset.cb!]));
   }
@@ -186,6 +199,7 @@ export function mountMainWindow(p: Player, openMusic: () => void): Visualizer {
     if (text + idx !== lastText) {
       lastText = text + idx;
       setMarquee(text);
+      $("#sh-title").textContent = i ? (i.artist && !i.live ? `${i.artist} - ${i.title}` : i.title) : "VirtualNamp";
       document.title = i ? `${i.title} · VirtualNamp` : "VirtualNamp";
     }
     kbps.textContent = i?.kbps ? String(i.kbps) : "---";

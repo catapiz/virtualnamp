@@ -56,6 +56,19 @@ export function mountSettings(p: Player): () => void {
         }
       </fieldset>
 
+      ${
+        isDesktop
+          ? `<fieldset>
+        <legend>VENTANA</legend>
+        <label class="check"><input type="checkbox" data-set="onTop" ${s.onTop ? "checked" : ""}/> Siempre visible (encima de las demás ventanas)</label>
+        <label class="field">Tamaño <select data-zoom>
+          ${[[1, "Normal"], [1.5, "Grande (1,5×)"], [2, "Doble (2×)"]].map(([v, t]) => `<option value="${v}" ${s.zoom === v ? "selected" : ""}>${t}</option>`).join("")}
+        </select></label>
+        <p>Doble clic en la barra de título del reproductor (o el botón ▴) lo recoge a una barra delgada. El ícono de VirtualNamp en la barra de menú tiene los controles.</p>
+      </fieldset>`
+          : ""
+      }
+
       <fieldset>
         <legend>SONIDO</legend>
         <label class="check"><input type="checkbox" data-set="compat" ${s.compat ? "checked" : ""}/> Modo compatible (sin ecualizador ni visualizador)</label>
@@ -110,8 +123,9 @@ export function mountSettings(p: Player): () => void {
 
   box.addEventListener("change", (e) => {
     const t = e.target as HTMLInputElement;
-    const key = t.dataset.set as "compat" | "persistImports" | "musicFolderOnly" | undefined;
+    const key = t.dataset.set as "compat" | "persistImports" | "musicFolderOnly" | "onTop" | undefined;
     if (key) p.set(key, t.checked);
+    if (t.matches("[data-zoom]")) p.set("zoom", Number(t.value));
   });
   box.addEventListener("click", async (e) => {
     const t = e.target as HTMLElement;

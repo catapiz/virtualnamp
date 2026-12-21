@@ -1,9 +1,15 @@
 /**
  * App de escritorio: la piel es la ventana. Sin marco del sistema, se arrastra por las barras de
- * título, tiene sus propios botones de minimizar y cerrar, y el botón LISTA la reduce a solo el
- * reproductor (y el ecualizador), como los reproductores clásicos.
+ * título y tiene sus propios botones. Además:
+ * - LISTA reduce la ventana a solo el reproductor (y el ecualizador y los efectos, si se ven).
+ * - Modo persiana (doble clic en la barra de título o botón ▴): solo una barra delgada.
+ * - Siempre visible y tamaño (normal, 1,5× o doble).
+ * - Ícono en la barra de menú (Mac) o bandeja (Linux) con los controles.
  */
+import { invoke } from "@tauri-apps/api/core";
 import { LogicalSize } from "@tauri-apps/api/dpi";
+import { listen } from "@tauri-apps/api/event";
+import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { Player } from "../lib/player";
 import { $ } from "./dom";
@@ -17,27 +23,37 @@ export function mountNativeWindow(p: Player): void {
   const w = getCurrentWindow();
   const body = document.body;
   body.classList.add("native");
-  $("#win-btns").hidden = false;
-  $("#t-pl").hidden = false;
-  $("#w-grip").hidden = false;
+  for (const id of ["#win-btns", "#t-pl", "#w-grip"]) $(id).hidden = false;
+  document.querySelectorAll<HTMLElement>(".desk-only").forEach((e) => (e.hidden = false));
 
   // Menú contextual del navegador ("Recargar", "Inspeccionar"…) fuera de los campos de texto.
   document.addEventListener("contextmenu", (e) => {
     if (!(e.target as Element).closest("input, textarea")) e.preventDefault();
   });
 
-  // Arrastrar la ventana desde cualquier barra de título.
+  // Arrastrar la ventana desde cualquier barra de título; doble clic en la del reproductor: persiana.
+  let lastDown = 0;
   document.querySelectorAll<HTMLElement>(".titlebar").forEach((tb) =>
     tb.addEventListener("mousedown", (e) => {
       if (e.button !== 0 || (e.target as Element).closest("button, input, select")) return;
       e.preventDefault();
+      const now = Date.now();
+      if (tb.closest("#win-main") && now - lastDown < 350) {
+        lastDown = 0;
+        p.set("shade", !p.settings.shade);
+        return;
+      }
+      lastDown = now;
       void w.startDragging().catch(() => {});
     }),
   );
   $("#w-min").onclick = () => void w.minimize().catch(() => {});
   $("#w-close").onclick = () => void w.close().catch(() => {});
+  $("#w-shade").onclick = () => p.set("shade", !p.settings.shade);
 
-  // Tamaño: con el panel se guarda el que elija la persona; sin él, la ventana se ajusta al reproductor.
+  // ---------------- Tamaño ----------------
+  // Con el panel se guarda el tamaño que elija la persona (en px de la interfaz, sin zoom); sin él
+  // o en persiana, la ventana se ajusta a lo que se ve.
   const saved = (() => {
     try {
       const v = JSON.parse(localStorage.getItem(SIZE_KEY) || "null");
@@ -48,31 +64,36 @@ export function mountNativeWindow(p: Player): void {
     return { ...DEFAULT };
   })();
   const left = document.querySelector<HTMLElement>(".col-left")!;
-  let applied: boolean | undefined;
+  let applied = "";
   let busy = Promise.resolve();
+  const zoom = () => p.settings.zoom;
+  const compact = () => p.settings.shade || !p.settings.showPanel;
 
-  function compactHeight(): number {
-    return Math.ceil(left.getBoundingClientRect().height);
-  }
-
-  function apply(): void {
-    const show = p.settings.showPanel;
+  function apply(force = false): void {
+    const shade = p.settings.shade;
+    const show = p.settings.showPanel && !shade;
+    body.classList.toggle("shade", shade);
     body.classList.toggle("panel-hidden", !show);
-    $("#t-pl").classList.toggle("on", show);
-    const changed = applied !== show;
-    applied = show;
+    $("#t-pl").classList.toggle("on", p.settings.showPanel);
+    $("#w-shade").textContent = shade ? "▾" : "▴";
+    const key = `${shade}|${show}|${zoom()}`;
+    const changed = force || applied !== key;
+    applied = key;
+    const z = zoom();
     busy = busy.then(async () => {
       try {
         if (show) {
           await w.setMaxSize(null);
-          await w.setMinSize(new LogicalSize(MIN_W, MIN_H));
-          if (changed) await w.setSize(new LogicalSize(Math.max(saved.w, MIN_W), saved.h));
+          // Con tamaño grande o doble la ventana no debe pasar del alto de la pantalla.
+          const top = Math.max(300, (window.screen?.availHeight || 900) - 40);
+          await w.setMinSize(new LogicalSize(MIN_W * z, Math.min(MIN_H * z, top)));
+          if (changed) await w.setSize(new LogicalSize(Math.max(saved.w, MIN_W) * z, Math.min(saved.h * z, top)));
         } else {
-          const h = compactHeight();
+          const h = Math.ceil(left.getBoundingClientRect().height);
           const width = Math.max(window.innerWidth, MIN_W);
-          await w.setMinSize(new LogicalSize(MIN_W, h));
-          await w.setMaxSize(new LogicalSize(10000, h));
-          await w.setSize(new LogicalSize(width, h));
+          await w.setMinSize(new LogicalSize(MIN_W * z, h * z));
+          await w.setMaxSize(new LogicalSize(10000, h * z));
+          await w.setSize(new LogicalSize(width * z, h * z));
         }
       } catch (e) {
         console.warn("No se pudo ajustar la ventana", e);
@@ -80,26 +101,54 @@ export function mountNativeWindow(p: Player): void {
     });
   }
 
-  $("#t-pl").onclick = () => p.set("showPanel", !p.settings.showPanel);
+  async function applyZoom(): Promise<void> {
+    try {
+      await getCurrentWebview().setZoom(zoom());
+    } catch (e) {
+      console.warn("Sin zoom", e);
+    }
+    apply(true);
+  }
+
+  async function applyOnTop(): Promise<void> {
+    await w.setAlwaysOnTop(p.settings.onTop).catch(() => {});
+  }
+
+  $("#t-pl").onclick = () => {
+    if (p.settings.shade) p.set("shade", false);
+    p.set("showPanel", !p.settings.showPanel);
+  };
+  let lastZoom = zoom();
+  let lastTop = p.settings.onTop;
   p.on("settings", () => {
-    if (applied !== p.settings.showPanel) apply();
+    if (zoom() !== lastZoom) {
+      lastZoom = zoom();
+      void applyZoom();
+      return;
+    }
+    if (p.settings.onTop !== lastTop) {
+      lastTop = p.settings.onTop;
+      void applyOnTop();
+    }
+    const key = `${p.settings.shade}|${p.settings.showPanel && !p.settings.shade}|${zoom()}`;
+    if (key !== applied) apply();
   });
-  // Sin panel, la ventana sigue la altura del reproductor (al mostrar u ocultar el ecualizador).
+  // Ventana ajustada: sigue la altura de lo que se ve (al mostrar u ocultar ecualizador o efectos).
   let lastH = 0;
   new ResizeObserver(() => {
-    const h = compactHeight();
-    if (!p.settings.showPanel && h && h !== lastH) {
+    const h = Math.ceil(left.getBoundingClientRect().height);
+    if (compact() && h && h !== lastH) {
       lastH = h;
-      apply();
+      apply(true);
     }
   }).observe(left);
 
   let saveTimer = 0;
   window.addEventListener("resize", () => {
-    if (!p.settings.showPanel) return;
+    if (compact()) return;
     clearTimeout(saveTimer);
     saveTimer = window.setTimeout(() => {
-      if (!p.settings.showPanel || window.innerHeight < MIN_H) return;
+      if (compact() || window.innerHeight < MIN_H) return;
       saved.w = window.innerWidth;
       saved.h = window.innerHeight;
       localStorage.setItem(SIZE_KEY, JSON.stringify(saved));
@@ -113,8 +162,9 @@ export function mountNativeWindow(p: Player): void {
     e.preventDefault();
     const sx = e.screenX;
     const sy = e.screenY;
-    const ow = window.innerWidth;
-    const oh = window.innerHeight;
+    const z = zoom();
+    const ow = window.innerWidth * z;
+    const oh = window.innerHeight * z;
     let manual = false;
     w.startResizeDragging("SouthEast").catch(() => {
       manual = true;
@@ -125,8 +175,8 @@ export function mountNativeWindow(p: Player): void {
       if (!manual) return;
       cancelAnimationFrame(raf);
       raf = requestAnimationFrame(() => {
-        const nw = Math.max(MIN_W, ow + ev.screenX - sx);
-        const nh = Math.max(MIN_H, oh + ev.screenY - sy);
+        const nw = Math.max(MIN_W * z, ow + (ev.screenX - sx) * z);
+        const nh = Math.max(MIN_H * z, oh + (ev.screenY - sy) * z);
         void w.setSize(new LogicalSize(nw, nh)).catch(() => {});
       });
     };
@@ -140,5 +190,28 @@ export function mountNativeWindow(p: Player): void {
     grip.addEventListener("pointercancel", up);
   });
 
-  apply();
+  // ---------------- Barra de menú / bandeja ----------------
+  void listen<string>("tray", (e) => {
+    const a = e.payload;
+    if (a === "toggle") p.toggle();
+    if (a === "next") p.next();
+    if (a === "prev") p.prev();
+    if (a === "stop") p.stop();
+  }).catch(() => {});
+  let lastNow = "";
+  const sendNow = () => {
+    const i = p.info;
+    const icon = { playing: "▶", paused: "❚❚", loading: "…", stopped: "■", error: "!" }[p.engine.state] ?? "";
+    const text = i ? `${icon} ${i.artist && !i.live ? `${i.artist} - ` : ""}${i.title}` : "VirtualNamp";
+    if (text === lastNow) return;
+    lastNow = text;
+    void invoke("tray_now", { text }).catch(() => {});
+  };
+  p.on("track", sendNow);
+  p.on("state", sendNow);
+  sendNow();
+
+  if (zoom() !== 1) void applyZoom();
+  else apply();
+  if (p.settings.onTop) void applyOnTop();
 }

@@ -19,7 +19,12 @@
     "allow-music-dir",
     "allow-allow-roots",
     "allow-scan-dir",
-    "allow-stat-files"
+    "allow-stat-files",
+    "core:window:allow-set-always-on-top",
+    "core:window:allow-set-fullscreen",
+    "core:window:allow-is-fullscreen",
+    "core:webview:allow-set-webview-zoom",
+    "allow-tray-now"
   ],
   "remote": {
     "urls": [

@@ -20,8 +20,20 @@
             <span class="grip"></span>
             <span class="wtitle">VIRTUALNAMP</span>
             <span class="grip"></span>
+            <span class="shade-bar" id="shade-bar">
+              <span class="sh-title" id="sh-title"></span>
+              <span class="sh-btns">
+                <button data-sh="prev" title="Anterior" aria-label="Anterior"></button>
+                <button data-sh="play" title="Reproducir" aria-label="Reproducir"></button>
+                <button data-sh="pause" title="Pausa" aria-label="Pausa"></button>
+                <button data-sh="stop" title="Detener" aria-label="Detener"></button>
+                <button data-sh="next" title="Siguiente" aria-label="Siguiente"></button>
+              </span>
+              <span class="sh-time" id="sh-time">00:00</span>
+            </span>
             <button class="tb-btn" id="btn-install" hidden title="Instalar como aplicación">Instalar</button>
             <span class="wbtns" id="win-btns" hidden>
+              <button class="tb-btn" id="w-shade" title="Modo persiana (doble clic en la barra)" aria-label="Modo persiana">▴</button>
               <button class="tb-btn" id="w-min" title="Minimizar" aria-label="Minimizar">_</button>
               <button class="tb-btn" id="w-close" title="Cerrar" aria-label="Cerrar">✕</button>
             </span>
@@ -35,6 +47,8 @@
                 <button data-cb="e" title="Ecualizador">E</button>
                 <button data-cb="f" title="Efectos">F</button>
                 <button data-cb="l" title="Lista y biblioteca">L</button>
+                <button data-cb="a" class="desk-only" hidden title="Siempre visible (encima de otras ventanas)">A</button>
+                <button data-cb="d" class="desk-only" hidden title="Tamaño doble">D</button>
               </div>
               <div class="lcd-main">
                 <div class="lcd-row">
