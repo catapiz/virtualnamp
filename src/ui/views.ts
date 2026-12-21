@@ -6,7 +6,7 @@ import { isNative } from "../lib/native";
 import type { Player, PlaylistEntry } from "../lib/player";
 import { COUNTRIES, GENRES, searchStations, toStation, type RBStation } from "../lib/radioBrowser";
 import { toJSON, toM3U, type Station } from "../lib/radios";
-import { $, download, esc, isTouch, pickFiles, toast } from "./dom";
+import { $, ask, download, esc, isTouch, pickFiles, toast } from "./dom";
 import { VirtualList } from "./virtualList";
 
 export interface ViewsApi {
@@ -257,6 +257,8 @@ function mountLibrary(p: Player) {
       const words = fold(q.value).split(/\s+/).filter(Boolean);
       let list = L.list;
       if (onlyFav) list = list.filter((t) => t.fav);
+      // Más escuchadas e historial: solo las que ya sonaron.
+      if (sort.value === "plays" || sort.value === "recent") list = list.filter((t) => t.plays);
       if (words.length) {
         list = list.filter((t) => {
           const hay = fold(`${t.title} ${t.artist} ${t.album} ${t.path}`);
@@ -267,16 +269,22 @@ function mountLibrary(p: Player) {
       const cmp = (a: string, b: string) => collator.compare(a || "￿", b || "￿");
       list.sort((a, b) => {
         if (by === "added") return b.added - a.added || cmp(a.title, b.title);
+        if (by === "plays") return (b.plays ?? 0) - (a.plays ?? 0) || (b.lastPlayed ?? 0) - (a.lastPlayed ?? 0);
+        if (by === "recent") return (b.lastPlayed ?? 0) - (a.lastPlayed ?? 0);
         if (by === "title") return cmp(a.title, b.title);
         if (by === "path") return cmp(a.path, b.path);
         if (by === "album") return cmp(a.album, b.album) || (a.track ?? 0) - (b.track ?? 0) || cmp(a.title, b.title);
         return cmp(a.artist, b.artist) || cmp(a.album, b.album) || (a.track ?? 0) - (b.track ?? 0) || cmp(a.title, b.title);
       });
       items = list;
-      vl.setEmpty(emptyHtml());
+      vl.setEmpty(
+        (sort.value === "plays" || sort.value === "recent") && L.list.length
+          ? `<div class="empty"><h4>Todavía no hay historial</h4>Aquí aparecen las canciones que escuches (cuentan cuando pasa la mitad o 30 segundos).</div>`
+          : emptyHtml(),
+      );
       vl.setItems(items);
       const total = items.reduce((s, t) => s + (t.duration || 0), 0);
-      count.textContent = items.length ? `${items.length.toLocaleString("es")} canciones · ${formatTotal(total)}` : "";
+      count.textContent = items.length ? `${items.length.toLocaleString("es")} ${items.length === 1 ? "canción" : "canciones"} · ${formatTotal(total)}` : "";
     }
     renderSources();
     const pr = L.progress;
@@ -375,6 +383,62 @@ function mountPlaylist(p: Player) {
   $("#pl-clear").onclick = () => {
     if (p.playlist.length && confirm("¿Vaciar la lista de reproducción?")) p.clearPlaylist();
   };
+  // Listas guardadas
+  const saved = $<HTMLSelectElement>("#pl-saved");
+  let active = "";
+  function renderSaved(): void {
+    const ls = p.lists;
+    const cur = ls.find((l) => l.id === active);
+    const opt = (v: string, t: string) => `<option value="${esc(v)}">${esc(t)}</option>`;
+    saved.innerHTML =
+      opt("", cur ? `Lista: ${cur.name}` : "Mis listas…") +
+      (ls.length ? `<optgroup label="Abrir">${ls.map((l) => opt(`open:${l.id}`, `${l.name} (${l.items.length})`)).join("")}</optgroup>` : "") +
+      `<optgroup label="Guardar">${cur ? opt(`save:${cur.id}`, `Guardar cambios en «${cur.name}»`) : ""}${opt("new", "Guardar como lista nueva…")}</optgroup>` +
+      (cur ? `<optgroup label="«${esc(cur.name)}»">${opt(`ren:${cur.id}`, "Renombrar…")}${opt(`del:${cur.id}`, "Borrar…")}</optgroup>` : "");
+    saved.value = "";
+  }
+  saved.onchange = async () => {
+    const v = saved.value;
+    saved.value = "";
+    const [cmd, id] = v.split(":");
+    const l = p.lists.find((x) => x.id === id);
+    if (cmd === "open" && l) {
+      if (p.playlist.length && active !== l.id) {
+        const r = await ask({ title: "Abrir lista", text: `La lista actual se reemplaza por «${l.name}». Si quieres conservarla, guárdala primero.`, ok: "Abrir" });
+        if (r == null) return renderSaved();
+      }
+      const missing = p.openList(l.id);
+      active = l.id;
+      toast(missing ? `«${l.name}»: ${missing} canciones ya no están en tu música` : `Lista «${l.name}» abierta`);
+    } else if (cmd === "save" && l) {
+      p.saveList(l.name);
+      toast(`Lista «${l.name}» guardada`);
+    } else if (cmd === "new") {
+      if (!p.playlist.length) {
+        toast("La lista está vacía: agrega canciones o radios primero");
+        return renderSaved();
+      }
+      const name = await ask({ title: "Guardar lista", text: "Nombre de la lista:", input: "", ok: "Guardar" });
+      if (name) {
+        const exists = p.lists.some((x) => x.name.toLocaleLowerCase("es") === name.toLocaleLowerCase("es"));
+        if (exists && (await ask({ title: "Reemplazar", text: `Ya tienes una lista «${name}». ¿Reemplazarla?`, ok: "Reemplazar" })) == null) return renderSaved();
+        active = p.saveList(name).id;
+        toast(`Lista «${name}» guardada`);
+      }
+    } else if (cmd === "ren" && l) {
+      const name = await ask({ title: "Renombrar lista", input: l.name, ok: "Renombrar" });
+      if (name) p.renameList(l.id, name);
+    } else if (cmd === "del" && l) {
+      if ((await ask({ title: "Borrar lista", text: `¿Borrar la lista guardada «${l.name}»? Las canciones no se borran.`, ok: "Borrar" })) != null) {
+        p.deleteList(l.id);
+        active = "";
+      }
+    }
+    renderSaved();
+  };
+  p.on("playlist", renderSaved);
+  renderSaved();
+
   const sortSel = $<HTMLSelectElement>("#pl-sort");
   sortSel.onchange = () => {
     if (sortSel.value) p.sortPlaylist(sortSel.value as "title" | "artist" | "random");

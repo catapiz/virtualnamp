@@ -53,3 +53,54 @@ export function paintRange(r: HTMLInputElement): void {
 }
 
 export const isTouch = typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches;
+
+/**
+ * Ventana de diálogo propia (en vez de prompt/confirm del sistema, que algunas vistas web de
+ * escritorio no muestran). Con `input` pide un texto; devuelve el texto, "" si solo se aceptó, o
+ * null si se canceló.
+ */
+export function ask(opts: { title: string; text?: string; input?: string; ok?: string; cancel?: string | false; html?: string; wide?: boolean }): Promise<string | null> {
+  return new Promise((resolve) => {
+    const back = document.createElement("div");
+    back.className = "dlg-back";
+    const hasInput = opts.input != null;
+    back.innerHTML = `<div class="win dlg${opts.wide ? " wide" : ""}" role="dialog" aria-modal="true" aria-label="${esc(opts.title)}">
+      <header class="titlebar"><span class="grip"></span><span class="wtitle">${esc(opts.title.toUpperCase())}</span><span class="grip"></span></header>
+      ${opts.text ? `<p class="dlg-text">${esc(opts.text)}</p>` : ""}
+      ${opts.html ?? ""}
+      ${hasInput ? `<input class="dlg-input" type="text" maxlength="80" value="${esc(opts.input)}" />` : ""}
+      <div class="dlg-btns">
+        ${opts.cancel === false ? "" : `<button class="btn-t" data-r="no">${esc(opts.cancel ?? "Cancelar")}</button>`}
+        <button class="btn-t primary" data-r="ok">${esc(opts.ok ?? "Aceptar")}</button>
+      </div>
+    </div>`;
+    const input = back.querySelector<HTMLInputElement>(".dlg-input");
+    const done = (v: string | null) => {
+      back.remove();
+      document.removeEventListener("keydown", key, true);
+      resolve(v);
+    };
+    const ok = () => {
+      if (input && !input.value.trim()) return input.focus();
+      done(input ? input.value.trim() : "");
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        done(null);
+      } else if (e.key === "Enter" && (!e.target || (e.target as HTMLElement).tagName !== "BUTTON")) {
+        e.preventDefault();
+        ok();
+      } else e.stopPropagation();
+    };
+    back.addEventListener("click", (e) => {
+      const r = (e.target as HTMLElement).closest<HTMLElement>("[data-r]")?.dataset.r;
+      if (r === "ok") ok();
+      else if (r === "no" || e.target === back) done(null);
+    });
+    document.addEventListener("keydown", key, true);
+    document.body.append(back);
+    (input ?? back.querySelector<HTMLElement>("[data-r=ok]"))!.focus();
+    input?.select();
+  });
+}

@@ -37,6 +37,9 @@ export interface Track {
   fav?: boolean;
   /** Ajuste (dB) para nivelar el volumen con las demás canciones, una vez medido. */
   gainDb?: number;
+  /** Veces escuchada (cuenta al pasar la mitad o 30 s) y cuándo fue la última. */
+  plays?: number;
+  lastPlayed?: number;
   /** content:// en Android; ruta absoluta de un archivo suelto en la app de escritorio. */
   uri?: string;
 }
@@ -618,6 +621,7 @@ export function buildTrack(
     channels: meta.channels,
     added: prev?.added ?? Date.now(),
     fav: prev?.fav,
+    ...kept(prev, base.size),
   };
 }
 
@@ -645,7 +649,19 @@ function fromNative(n: NativeTrack, prev?: Track): Track {
     mtime: n.modified * 1000,
     added: prev?.added ?? Date.now(),
     fav: prev?.fav,
+    ...kept(prev, n.size),
   };
+}
+
+/** Datos propios de la persona que se conservan al volver a leer un archivo. */
+function kept(prev: Track | undefined, size: number): Partial<Track> {
+  if (!prev) return {};
+  const k: Partial<Track> = {};
+  if (prev.plays) k.plays = prev.plays;
+  if (prev.lastPlayed) k.lastPlayed = prev.lastPlayed;
+  // El nivel medido solo vale si el archivo no cambió.
+  if (prev.gainDb != null && prev.size === size) k.gainDb = prev.gainDb;
+  return k;
 }
 
 async function pool<T>(items: T[], n: number, fn: (t: T) => Promise<void>): Promise<void> {

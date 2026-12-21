@@ -179,14 +179,15 @@
           <!-- Lista de reproducción -->
           <div class="tabpanel" data-panel="lista" hidden>
             <div class="toolbar">
-              <button class="btn-t" id="pl-addall">＋ Agregar música</button>
+              <button class="btn-t" id="pl-addall" title="Agregar música">＋ Agregar</button>
+              <select id="pl-saved" aria-label="Mis listas"></select>
               <select id="pl-sort" aria-label="Ordenar">
                 <option value="">Ordenar…</option>
                 <option value="title">Por título</option>
                 <option value="artist">Por artista</option>
                 <option value="random">Mezclar</option>
               </select>
-              <button class="btn-t" id="pl-m3u" title="Descargar como .m3u">Guardar .m3u</button>
+              <button class="btn-t" id="pl-m3u" title="Descargar la lista como archivo .m3u">⇩ .m3u</button>
               <button class="btn-t danger" id="pl-clear">Vaciar</button>
             </div>
             <div class="list" id="pl-list"></div>
@@ -204,7 +205,9 @@
                 <option value="title">Título</option>
                 <option value="album">Álbum</option>
                 <option value="path">Carpeta</option>
-                <option value="added">Recientes</option>
+                <option value="added">Agregadas hace poco</option>
+                <option value="plays">Más escuchadas</option>
+                <option value="recent">Historial (escuchadas)</option>
               </select>
               <button class="tog" id="lib-fav" title="Solo favoritas">★</button>
             </div>

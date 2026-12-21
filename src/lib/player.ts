@@ -43,6 +43,15 @@ type PlayerEvents = {
 };
 
 const STATE_KEY = "virtualnamp.state.v1";
+const LISTS_KEY = "virtualnamp.lists.v1";
+
+/** Lista de reproducción guardada con nombre. */
+export interface SavedList {
+  id: string;
+  name: string;
+  items: Array<{ track?: string; station?: Station }>;
+  updated: number;
+}
 
 export class Player extends Emitter<PlayerEvents> {
   readonly engine = new AudioEngine();
@@ -50,6 +59,7 @@ export class Player extends Emitter<PlayerEvents> {
   readonly radios = new RadioStore();
   settings: Settings = loadSettings();
   playlist: PlaylistEntry[] = [];
+  lists: SavedList[] = loadLists();
 
   context: ContextKind | null = null;
   current: { key: string; item: PlayItem } | null = null;
@@ -93,6 +103,7 @@ export class Player extends Emitter<PlayerEvents> {
     });
     e.on("time", (t) => {
       this.emit("time", t);
+      this.countPlay(t);
       this.maybeCrossfade(t);
     });
     e.on("duration", (d) => {
@@ -272,6 +283,18 @@ export class Player extends Emitter<PlayerEvents> {
       const ok = await this.engine.load(isDesktop ? radioUrl(url) : url, true, url);
       if (ok && st.uuid) countClick(st.uuid);
     }
+  }
+
+  private counted = -1;
+  /** Cuenta una reproducción cuando se escuchó la mitad de la canción o 30 s. */
+  private countPlay(t: number): void {
+    const cur = this.current;
+    if (cur?.item.kind !== "track" || this.counted === this.loadToken || this.engine.state !== "playing") return;
+    const d = this.engine.duration;
+    if (t < Math.min(30, d > 0 ? d / 2 : 30)) return;
+    this.counted = this.loadToken;
+    const t0 = this.library.get(cur.item.track.id);
+    if (t0) this.library.update(t0.id, { plays: (t0.plays ?? 0) + 1, lastPlayed: Date.now() });
   }
 
   /** Mide el volumen de la canción (una sola vez) para nivelarla con las demás. */
@@ -569,6 +592,49 @@ export class Player extends Emitter<PlayerEvents> {
   }
 
   // -------------------------------------------------------------------------
+  // Listas guardadas
+  // -------------------------------------------------------------------------
+
+  /** Guarda la lista actual con un nombre (si ya existe una con ese nombre, la reemplaza). */
+  saveList(name: string): SavedList {
+    const items = this.playlist.map((e) => (e.station ? { station: e.station } : { track: e.track }));
+    const same = this.lists.find((l) => l.name.toLocaleLowerCase("es") === name.toLocaleLowerCase("es"));
+    const list: SavedList = { id: same?.id ?? uid(), name, items, updated: Date.now() };
+    this.lists = [...this.lists.filter((l) => l.id !== list.id), list].sort((a, b) => a.name.localeCompare(b.name, "es"));
+    this.saveLists();
+    return list;
+  }
+
+  /** Reemplaza la lista de reproducción por una guardada. Devuelve cuántos elementos faltan. */
+  openList(id: string): number {
+    const l = this.lists.find((x) => x.id === id);
+    if (!l) return 0;
+    const ok = l.items.filter((i) => (i.track ? !!this.library.get(i.track) : !!i.station?.url));
+    this.playlist = ok.map((i) => ({ key: uid(), ...i }));
+    this.playlistChanged();
+    return l.items.length - ok.length;
+  }
+
+  renameList(id: string, name: string): void {
+    this.lists = this.lists.map((l) => (l.id === id ? { ...l, name } : l)).sort((a, b) => a.name.localeCompare(b.name, "es"));
+    this.saveLists();
+  }
+
+  deleteList(id: string): void {
+    this.lists = this.lists.filter((l) => l.id !== id);
+    this.saveLists();
+  }
+
+  private saveLists(): void {
+    try {
+      localStorage.setItem(LISTS_KEY, JSON.stringify(this.lists));
+    } catch {
+      /* sin espacio */
+    }
+    this.emit("playlist", undefined);
+  }
+
+  // -------------------------------------------------------------------------
   // Respaldo
   // -------------------------------------------------------------------------
 
@@ -580,6 +646,7 @@ export class Player extends Emitter<PlayerEvents> {
         exported: new Date().toISOString(),
         radios: this.radios.all,
         favorites: this.library.favoriteKeys(),
+        lists: this.lists,
         settings: { ...this.settings, tab: undefined },
       },
       null,
@@ -588,7 +655,7 @@ export class Player extends Emitter<PlayerEvents> {
   }
 
   importBackup(text: string): string {
-    let data: { radios?: unknown; favorites?: unknown; settings?: Partial<Settings> };
+    let data: { radios?: unknown; favorites?: unknown; settings?: Partial<Settings>; lists?: unknown };
     try {
       data = JSON.parse(text);
     } catch {
@@ -598,13 +665,38 @@ export class Player extends Emitter<PlayerEvents> {
     }
     const radios = this.radios.importMany(parseStationList(JSON.stringify(data.radios ?? data)));
     const favs = Array.isArray(data.favorites) ? this.library.applyFavoriteKeys(data.favorites.filter((x): x is string => typeof x === "string")) : 0;
+    const lists = sanitizeLists(data.lists).filter((l) => !this.lists.some((x) => x.id === l.id));
+    if (lists.length) {
+      this.lists = [...this.lists, ...lists].sort((a, b) => a.name.localeCompare(b.name, "es"));
+      this.saveLists();
+    }
     if (data.settings && typeof data.settings === "object") {
       const s = data.settings;
       if (s.eq) this.set("eq", { ...this.settings.eq, ...s.eq });
       if (typeof s.theme === "string" && ["piel", "verde", "ambar", "cian", "rosa"].includes(s.theme)) this.set("theme", s.theme as Settings["theme"]);
       if (typeof s.skin === "string" && (SKINS as string[]).includes(s.skin)) this.set("skin", s.skin as Settings["skin"]);
     }
-    return `Importado: ${radios} emisoras nuevas y ${favs} canciones favoritas`;
+    return `Importado: ${radios} emisoras nuevas, ${favs} canciones favoritas${lists.length ? ` y ${lists.length} listas` : ""}`;
+  }
+}
+
+function sanitizeLists(raw: unknown): SavedList[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter((l): l is SavedList => !!l && typeof l.id === "string" && typeof l.name === "string" && Array.isArray(l.items))
+    .map((l) => ({
+      id: l.id,
+      name: l.name.slice(0, 80),
+      updated: Number(l.updated) || Date.now(),
+      items: l.items.filter((i) => i && (typeof i.track === "string" || (i.station && typeof i.station.url === "string"))),
+    }));
+}
+
+function loadLists(): SavedList[] {
+  try {
+    return sanitizeLists(JSON.parse(localStorage.getItem(LISTS_KEY) || "[]"));
+  } catch {
+    return [];
   }
 }
 

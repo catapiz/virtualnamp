@@ -1,4 +1,5 @@
 import "./styles.css";
+import { showInfo } from "./ui/infoDialog";
 import { isDesktop } from "./lib/desktop";
 import { isNative, NampMedia } from "./lib/native";
 import { Player } from "./lib/player";
@@ -77,7 +78,7 @@ p.library
 document.addEventListener("keydown", (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const t = e.target as HTMLElement;
-  if (t.closest("input, select, textarea, dialog") && !(t instanceof HTMLInputElement && t.type === "range")) return;
+  if (t.closest("input, select, textarea, dialog, .dlg-back") && !(t instanceof HTMLInputElement && t.type === "range")) return;
   const k = e.key.toLowerCase();
   const map: Record<string, () => void> = {
     z: () => p.prev(),
@@ -86,6 +87,7 @@ document.addEventListener("keydown", (e) => {
     v: () => p.stop(),
     b: () => p.next(),
     l: () => void views.openAndPlay(),
+    i: () => showInfo(p),
     " ": () => p.toggle(),
     s: () => p.set("shuffle", !p.settings.shuffle),
     r: () => p.set("repeat", ({ off: "all", all: "one", one: "off" } as const)[p.settings.repeat]),

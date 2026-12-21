@@ -1,4 +1,5 @@
 /** Ventana principal: pantalla, tiempo, barra de posición, volumen, balance y botones. */
+import { showInfo } from "./infoDialog";
 import { isDesktop } from "../lib/desktop";
 import { formatTime, lcdGhost, lcdTime } from "../lib/format";
 import type { Player } from "../lib/player";
@@ -21,6 +22,11 @@ export function mountMainWindow(p: Player, openMusic: () => void): Visualizer {
   const stIcon = $("#st-icon");
   const marquee = $("#marquee");
   const mqInner = $(".marquee-inner", marquee);
+  // Clic en el título: información de lo que suena.
+  const scr = $(".lcd-scr");
+  scr.title = "Información de lo que suena (tecla I)";
+  scr.style.cursor = "pointer";
+  scr.addEventListener("click", () => showInfo(p));
   const seek = $<HTMLInputElement>("#seek");
   const vol = $<HTMLInputElement>("#vol");
   const bal = $<HTMLInputElement>("#bal");
