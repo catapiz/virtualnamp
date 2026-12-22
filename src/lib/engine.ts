@@ -20,7 +20,7 @@ import { Emitter } from "./emitter";
 import { mp3Audio, takeFrames } from "./frames";
 import { DEFAULT_FX, Effects, type FxState } from "./effects";
 import { EQ_BANDS, type EqState } from "./eq";
-import { levelGainDb } from "./level";
+import { levelGainDb, wavePeaks } from "./level";
 
 export type EngineState = "stopped" | "loading" | "playing" | "paused" | "error";
 
@@ -47,6 +47,19 @@ function decodeOnce(ctx: BaseAudioContext, data: ArrayBuffer): Promise<AudioBuff
  * Decodifica un archivo completo. En los MP3 prueba primero solo el audio (sin la etiqueta con la
  * carátula, que hace fallar a algunos Mac) y, si no resulta, el archivo tal cual.
  */
+let offline: OfflineAudioContext | null | undefined;
+function offlineCtx(): OfflineAudioContext | null {
+  if (offline === undefined) {
+    const OAC = window.OfflineAudioContext ?? (window as unknown as { webkitOfflineAudioContext?: typeof OfflineAudioContext }).webkitOfflineAudioContext;
+    try {
+      offline = OAC ? new OAC(1, 1, 44100) : null;
+    } catch {
+      offline = null;
+    }
+  }
+  return offline;
+}
+
 async function decodeAudio(ctx: BaseAudioContext, data: Uint8Array, video: boolean): Promise<AudioBuffer> {
   const audio = video ? null : mp3Audio(data);
   const tries = audio ? [audio, data] : [data];
@@ -923,19 +936,37 @@ export class AudioEngine extends Emitter<Events> {
    * Si la canción ya está decodificada (Mac) no se vuelve a leer.
    */
   async measureLevel(src: string): Promise<number | null> {
-    if (!this.ctx) return null;
-    try {
-      let buf = this.bufUrl === src ? this.buf : undefined;
-      if (!buf) {
-        const res = await fetch(src);
-        if (!res.ok) return null;
-        buf = await decodeAudio(this.ctx, new Uint8Array(await res.arrayBuffer()), false);
+    return (await this.analyze(src))?.db ?? null;
+  }
+
+  /** Forma de onda de un archivo (para la barra de avance). */
+  async wave(src: string): Promise<Uint8Array | null> {
+    return (await this.analyze(src))?.peaks ?? null;
+  }
+
+  private lastAnalysis?: { src: string; run: Promise<{ db: number; peaks: Uint8Array } | null> };
+  /** Decodifica el archivo una sola vez y saca a la vez el volumen medio y la forma de onda. */
+  private analyze(src: string): Promise<{ db: number; peaks: Uint8Array } | null> {
+    if (this.lastAnalysis?.src === src) return this.lastAnalysis.run;
+    const run = (async () => {
+      // Sin el grafo (modo compatible) se decodifica con un contexto que no suena.
+      const ctx: BaseAudioContext | null = this.ctx ?? offlineCtx();
+      if (!ctx) return null;
+      try {
+        let buf = this.bufUrl === src ? this.buf : undefined;
+        if (!buf) {
+          const res = await fetch(src);
+          if (!res.ok) return null;
+          buf = await decodeAudio(ctx, new Uint8Array(await res.arrayBuffer()), false);
+        }
+        const chs = Array.from({ length: buf.numberOfChannels }, (_, i) => buf!.getChannelData(i));
+        return { db: levelGainDb(chs), peaks: wavePeaks(chs) };
+      } catch {
+        return null;
       }
-      const chs = Array.from({ length: buf.numberOfChannels }, (_, i) => buf!.getChannelData(i));
-      return levelGainDb(chs);
-    } catch {
-      return null;
-    }
+    })();
+    this.lastAnalysis = { src, run };
+    return run;
   }
 
   setBalance(b: number): void {

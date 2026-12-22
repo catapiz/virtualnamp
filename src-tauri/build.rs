@@ -1,4 +1,4 @@
-const COMMANDS: &[&str] = &["server_info", "music_dir", "allow_roots", "scan_dir", "stat_files", "tray_now"];
+const COMMANDS: &[&str] = &["server_info", "music_dir", "allow_roots", "scan_dir", "stat_files", "tray_now", "global_keys"];
 
 fn main() {
     // Los comandos propios se declaran para poder permitirlos en capabilities/default.json

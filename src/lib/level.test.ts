@@ -22,3 +22,19 @@ describe("levelGainDb", () => {
     expect(Math.abs(20 * Math.log10(0.5) + a - (20 * Math.log10(0.25) + b))).toBeLessThan(0.2);
   });
 });
+
+describe("forma de onda", () => {
+  it("sigue la intensidad del audio", async () => {
+    const { wavePeaks } = await import("./level");
+    const n = 48000;
+    const ch = new Float32Array(n);
+    // Silencio, luego una subida, luego fuerte.
+    for (let i = 0; i < n; i++) ch[i] = i < n / 3 ? 0 : Math.sin(i / 5) * (i < (2 * n) / 3 ? 0.25 : 1);
+    const w = wavePeaks([ch], 30);
+    expect(w.length).toBe(30);
+    expect(w[0]).toBe(0);
+    expect(w[15]).toBeGreaterThan(80);
+    expect(w[15]).toBeLessThan(200);
+    expect(w[29]).toBeGreaterThan(240);
+  });
+});

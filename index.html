@@ -81,6 +81,7 @@
                     <span class="ind" id="ind-mono">MONO</span>
                     <span class="ind" id="ind-stereo">ESTÉREO</span>
                     <span class="ind ind-live" id="ind-live">EN VIVO</span>
+                    <span class="ind ind-sleep" id="ind-sleep" hidden title="Temporizador para apagar">ZZ</span>
                   </span>
                 </div>
               </div>
@@ -97,6 +98,7 @@
             </div>
           </div>
 
+          <canvas id="wave" class="wave" width="480" height="26" hidden title="Clic o arrastra: ir a ese momento · M: poner un marcador"></canvas>
           <input type="range" id="seek" class="seek" min="0" max="1000" step="1" value="0" aria-label="Posición" />
 
           <div class="transport">
@@ -112,6 +114,8 @@
               <button class="tog" id="t-shuffle" title="Aleatorio (S)">ALEAT</button>
               <button class="tog" id="t-repeat" title="Repetir (R)">REP</button>
               <button class="tog" id="t-eq" title="Ecualizador">EQ</button>
+              <button class="tog" id="t-lyr" title="Letra de la canción (K)">LETRA</button>
+              <button class="tog" id="t-clk" title="Reloj grande (G)">RELOJ</button>
               <button class="tog" id="t-pl" title="Mostrar u ocultar la lista y la biblioteca" hidden>LISTA</button>
             </div>
           </div>
@@ -159,6 +163,21 @@
               <span class="fx-val" data-pv="speed"></span>
               <span></span>
             </div>
+            <div class="fx-row" data-row="sleep">
+              <button class="tog" id="sleep-tog" title="Temporizador: apaga la música sola (baja el volumen el último medio minuto)">APAGAR</button>
+              <select id="sleep-sel" aria-label="Apagar la música en">
+                <option value="0">No</option>
+                <option value="15">En 15 minutos</option>
+                <option value="30">En 30 minutos</option>
+                <option value="45">En 45 minutos</option>
+                <option value="60">En 1 hora</option>
+                <option value="90">En 1 hora y media</option>
+                <option value="120">En 2 horas</option>
+                <option value="end">Al terminar la canción</option>
+              </select>
+              <span class="fx-val" id="sleep-val"></span>
+              <span></span>
+            </div>
             <div class="fx-row" data-row="level">
               <button class="tog" data-play="level" title="Igualar el volumen entre canciones: mide cada canción la primera vez que suena">NIVELAR</button>
               <span class="fx-desc">Mismo volumen en todas</span>
@@ -171,6 +190,33 @@
             <button class="btn-t" id="fx-off" title="Apagar todos los efectos">Apagar todo</button>
             <span class="fx-note" id="fx-note"></span>
           </div>
+        </section>
+        <!-- ============ Letra ============ -->
+        <section class="win" id="win-lyrics" aria-label="Letra" hidden>
+          <header class="titlebar">
+            <span class="grip"></span>
+            <span class="wtitle">LETRA</span>
+            <span class="grip"></span>
+            <button class="tb-btn" id="lyr-close" title="Ocultar">✕</button>
+          </header>
+          <div class="lyr-box" id="lyr-box" aria-live="off"></div>
+          <div class="lyr-foot"><span id="lyr-src"></span><span class="lyr-btns"><button class="btn-t" id="lyr-smaller" title="Letra más pequeña">A−</button><button class="btn-t" id="lyr-bigger" title="Letra más grande">A+</button></span></div>
+        </section>
+
+        <!-- ============ Reloj grande ============ -->
+        <section class="win" id="win-clock" aria-label="Reloj" hidden>
+          <header class="titlebar">
+            <span class="grip"></span>
+            <span class="wtitle">RELOJ</span>
+            <span class="grip"></span>
+            <button class="tb-btn" id="clk-close" title="Ocultar">✕</button>
+          </header>
+          <button class="clk-face" id="clk-face" title="Clic: transcurrido, restante u hora">
+            <span class="clk-mode" id="clk-mode">TRANSCURRIDO</span>
+            <span class="clk-big"><span class="tg" id="clk-ghost" aria-hidden="true">88:88</span><span id="clk-main">00:00</span></span>
+            <span class="clk-row"><span>TOTAL <b id="clk-total">--:--</b></span><span>RESTA <b id="clk-rem">--:--</b></span><span>HORA <b id="clk-hour">--:--</b></span></span>
+            <span class="clk-bar"><span id="clk-fill"></span></span>
+          </button>
         </section>
       </div>
 
@@ -187,6 +233,7 @@
             <button role="tab" data-tab="musica">Música</button>
             <button role="tab" data-tab="radios">Radios</button>
             <button role="tab" data-tab="buscar">Buscar radios</button>
+            <button role="tab" data-tab="podcasts">Podcasts</button>
             <button role="tab" data-tab="ajustes" aria-label="Ajustes">⚙</button>
           </nav>
 
@@ -202,6 +249,8 @@
                 <option value="random">Mezclar</option>
               </select>
               <button class="btn-t" id="pl-m3u" title="Descargar la lista como archivo .m3u">⇩ .m3u</button>
+              <button class="btn-t" id="pl-undo" title="Deshacer el último cambio de la lista (Ctrl+Z)" disabled>↶ Deshacer</button>
+              <button class="btn-t tog-t" id="pl-autoremove" title="Quitar de la lista cada canción cuando termina">Quitar al terminar</button>
               <button class="btn-t danger" id="pl-clear">Vaciar</button>
             </div>
             <div class="list" id="pl-list"></div>
@@ -265,6 +314,19 @@
             <label class="check small" id="sr-https-wrap"><input type="checkbox" id="sr-https" checked /> Solo emisoras que suenan en la versión web (https)</label>
             <div class="list" id="sr-list"></div>
             <footer class="panel-foot" id="sr-foot">Directorio libre de radio-browser.info</footer>
+          </div>
+
+          <!-- Podcasts -->
+          <div class="tabpanel" data-panel="podcasts" hidden>
+            <form class="toolbar wrap" id="pod-form">
+              <button class="btn-t" type="button" id="pod-back" hidden title="Volver a mis podcasts">◀ Mis podcasts</button>
+              <input type="search" id="pod-q" placeholder="Buscar podcasts por nombre o pegar su enlace RSS" aria-label="Buscar podcasts" />
+              <button class="btn-t primary" type="submit">Buscar</button>
+              <button class="btn-t" type="button" id="pod-add" title="Seguir un podcast con la dirección de su feed RSS">＋ Con enlace</button>
+              <button class="btn-t" type="button" id="pod-refresh" title="Buscar episodios nuevos">↻</button>
+            </form>
+            <div class="list scroll" id="pod-list"></div>
+            <footer class="panel-foot" id="pod-foot"></footer>
           </div>
 
           <!-- Ajustes -->

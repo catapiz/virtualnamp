@@ -1,6 +1,6 @@
 # Aviso de privacidad de VirtualNamp
 
-Última actualización: versión 1.8.0.
+Última actualización: versión 1.9.0.
 
 VirtualNamp es un reproductor de música, video y radios por internet. Este aviso explica qué datos
 usa, dónde quedan y a quién se conecta. Aplica a todas sus versiones: la app de escritorio
@@ -22,6 +22,7 @@ usa, dónde quedan y a quién se conecta. Aplica a todas sus versiones: la app d
 | Radios favoritas y listas guardadas | Que estén la próxima vez | Almacenamiento interno de la app |
 | Historial: cuántas veces escuchaste cada canción y cuándo fue la última | Ordenar por "más escuchadas" e "historial" | Almacenamiento interno de la app |
 | Ajustes (ecualizador, efectos, piel, tamaño de la ventana…) | Recordar tus preferencias | Almacenamiento interno de la app |
+| Podcasts que sigues, sus episodios, cuáles escuchaste, dónde ibas en cada pista larga o episodio, y tus marcadores | Mostrarlos y seguir donde ibas | Almacenamiento interno de la app |
 | Copias de las canciones que agregas a mano (solo en la versión web y en navegadores sin acceso a carpetas) | Poder reproducirlas sin volver a elegirlas | Almacenamiento interno del navegador |
 
 **La app no sube nada de esto a internet.** En Android, si tienes activada la copia de seguridad
@@ -41,6 +42,8 @@ quién compartirlo.
 | **Radio Browser** (`*.api.radio-browser.info`), directorio público y comunitario de emisoras | Al buscar radios y al empezar a escuchar una de la búsqueda | El texto que buscas, el país o género elegido y, al escuchar, el identificador de la emisora (así cuenta escuchas para su lista de "más escuchadas"; usa la dirección IP para no contar dos veces la misma). Como toda conexión, ve tu dirección IP. |
 | **Las emisoras de radio** que eliges | Mientras las escuchas | La conexión de audio y tu dirección IP, como con cualquier reproductor de radio. Cada emisora tiene su propia política. |
 | Los **íconos** de las emisoras | Al mostrar los resultados | Una petición de imagen al sitio de cada emisora. |
+| **Directorio de Apple Podcasts** (`itunes.apple.com`) | Solo al buscar podcasts por nombre en la pestaña Podcasts | El texto que buscas y tu dirección IP. No se envía ninguna cuenta ni lo que escuchas. Si pegas el enlace del feed, no se usa. |
+| Los **podcasts** que sigues | Al seguir uno, al abrir la pestaña Podcasts (busca episodios nuevos) y al escuchar un episodio | La petición del feed, de las imágenes y del audio, con tu dirección IP, como cualquier app de podcasts. Cada podcast y su servicio de alojamiento tienen su propia política (algunos cuentan descargas). |
 | El **sitio donde se publique la versión web** (por ejemplo, Cloudflare) | Al abrir la app web | Lo habitual al visitar una página: dirección IP, navegador y hora, en los registros del servidor. La app de escritorio y la de Android no usan este servicio. |
 
 La app de escritorio abre un pequeño servidor **solo dentro de tu computador** (`127.0.0.1`), con

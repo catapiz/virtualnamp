@@ -24,7 +24,8 @@
     "core:window:allow-set-fullscreen",
     "core:window:allow-is-fullscreen",
     "core:webview:allow-set-webview-zoom",
-    "allow-tray-now"
+    "allow-tray-now",
+    "allow-global-keys"
   ],
   "remote": {
     "urls": [

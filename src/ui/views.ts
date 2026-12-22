@@ -6,6 +6,7 @@ import { isNative } from "../lib/native";
 import type { Player, PlaylistEntry } from "../lib/player";
 import { COUNTRIES, GENRES, searchStations, toStation, type RBStation } from "../lib/radioBrowser";
 import { toJSON, toM3U, type Station } from "../lib/radios";
+import { mountPodcasts } from "./podcastsView";
 import { $, ask, download, esc, isTouch, pickFiles, toast } from "./dom";
 import { VirtualList } from "./virtualList";
 
@@ -52,11 +53,13 @@ export function mountViews(p: Player): ViewsApi {
   const pl = mountPlaylist(p);
   const rad = mountRadios(p);
   const sr = mountSearch(p);
+  const pod = mountPodcasts(p);
   p.on("track", () => {
     lib.refresh();
     pl.refresh();
     rad.refresh();
     sr.refresh();
+    pod.refresh();
   });
   p.on("state", () => {
     pl.refresh();
@@ -69,6 +72,7 @@ export function mountViews(p: Player): ViewsApi {
     openAndPlay: lib.openAndPlay,
     onTab(tab) {
       if (tab === "buscar") sr.activate();
+      if (tab === "podcasts") pod.activate();
     },
   };
 }
@@ -381,8 +385,26 @@ function mountPlaylist(p: Player) {
 
   $("#pl-addall").onclick = () => showTab("musica");
   $("#pl-clear").onclick = () => {
-    if (p.playlist.length && confirm("¿Vaciar la lista de reproducción?")) p.clearPlaylist();
+    if (!p.playlist.length) return;
+    p.clearPlaylist();
+    toast("Lista vaciada · ↶ Deshacer (Ctrl+Z) la recupera");
   };
+  // Deshacer y "quitar al terminar"
+  const undoBtn = $<HTMLButtonElement>("#pl-undo");
+  const autoBtn = $("#pl-autoremove");
+  undoBtn.onclick = () => p.undoPlaylist();
+  autoBtn.onclick = () => {
+    p.set("removePlayed", !p.settings.removePlayed);
+    toast(p.settings.removePlayed ? "Cada canción sale de la lista cuando termina" : "Las canciones se quedan en la lista");
+  };
+  const syncPlTools = () => {
+    undoBtn.disabled = !p.canUndo;
+    autoBtn.classList.toggle("on", p.settings.removePlayed);
+    autoBtn.setAttribute("aria-pressed", String(p.settings.removePlayed));
+  };
+  p.on("playlist", syncPlTools);
+  p.on("settings", syncPlTools);
+  syncPlTools();
   // Listas guardadas
   const saved = $<HTMLSelectElement>("#pl-saved");
   let active = "";

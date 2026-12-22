@@ -54,6 +54,9 @@ const SECTIONS: Section[] = [
       <li>La <b>Lista</b> mezcla canciones, videos y radios. Usa ▲ ▼ para moverlas y ✕ para quitarlas; <b>Ordenar</b> las ordena o las mezcla.</li>
       <li><b>Mis listas…</b> guarda la lista actual con un nombre (por ejemplo «Para correr» o «Domingo»). Después la abres, la actualizas con <b>Guardar cambios</b>, la renombras o la borras desde el mismo menú.</li>
       <li><b>⇩ .m3u</b> descarga la lista para usarla en otros reproductores.</li>
+      <li><b>↶ Deshacer</b> (${k("Ctrl+Z")}) recupera la lista tal como estaba antes del último cambio: si la vaciaste o quitaste algo sin querer, no se pierde nada.</li>
+      <li><b>Quitar al terminar</b> saca de la lista cada canción cuando acaba de sonar: la lista queda como una fila de lo que falta por oír.</li>
+      <li>${k("J")} abre <b>Saltar a…</b>: escribe parte del título, artista o radio y pulsa ${k("Enter")} para ponerla, o ${k("Mayús+Enter")} para agregarla a la lista.</li>
       <li><b>ALEAT</b> (${k("S")}) reproduce en orden aleatorio; <b>REP</b> (${k("R")}) repite la lista, una sola canción o nada.</li>
     </ul>`,
   },
@@ -67,6 +70,28 @@ const SECTIONS: Section[] = [
       <li><b>Columna de letras</b> a la izquierda del reloj, se encienden cuando su función está activa:
         <table class="help-keys"><tr><td>${k("T")}</td><td>Tiempo restante</td></tr><tr><td>${k("V")}</td><td>Cambiar visualizador</td></tr><tr><td>${k("E")}</td><td>Ecualizador</td></tr><tr><td>${k("F")}</td><td>Efectos</td></tr><tr><td>${k("L")}</td><td>Lista y biblioteca</td></tr>${isDesktop ? `<tr><td>${k("A")}</td><td>Siempre visible</td></tr><tr><td>${k("D")}</td><td>Tamaño doble</td></tr>` : ""}</table>
       </li>
+    </ul>`,
+  },
+  {
+    id: "letra",
+    title: "Letras, reloj grande, forma de onda y marcadores",
+    html: `<ul>
+      <li><b>LETRA</b> (${k("K")}) abre la ventana de letras. Lee la letra guardada en la canción (MP3, FLAC, OGG, OPUS) o un archivo con el mismo nombre de la canción y extensión <b>.lrc</b> o <b>.txt</b> en la misma carpeta. Si la letra trae tiempos (.lrc), la línea que suena se resalta sola; clic en una línea para saltar ahí. <b>A−</b> / <b>A+</b> cambian el tamaño.</li>
+      <li><b>RELOJ</b> (${k("G")}) abre un reloj grande: clic para alternar entre tiempo transcurrido, restante y la hora.</li>
+      <li>La <b>forma de onda</b> de la canción se dibuja sobre la barra de posición: ves dónde están las partes fuertes y suaves, y haces clic para ir ahí.</li>
+      <li><b>Marcadores:</b> ${k("M")} pone uno en el segundo actual; ${k(",")} y ${k(".")} saltan al anterior y al siguiente. Se ven en amarillo sobre la forma de onda y en la ventana de información (${k("I")}), donde también se borran. Ideal para mezclas largas, clases y audiolibros.</li>
+      <li><b>Sigue donde ibas:</b> al reabrir la app vuelve a la canción y al segundo exacto. Las pistas de más de 20 minutos y los episodios de podcast recuerdan su posición aunque pongas otra cosa en medio.</li>
+    </ul>`,
+  },
+  {
+    id: "podcasts",
+    title: "Podcasts",
+    html: `<ul>
+      <li>En la pestaña <b>Podcasts</b> busca por nombre y toca <b>＋ Seguir</b>, o pega la dirección del feed RSS con <b>＋ Con enlace</b>.</li>
+      <li>Toca un podcast para ver sus episodios (los más nuevos arriba) y toca un episodio para escucharlo. Puedes adelantar, cambiar la velocidad y usar el ecualizador como con cualquier canción.</li>
+      <li>Cada episodio recuerda dónde ibas. Al terminarlo queda marcado como escuchado (✓); el número junto a cada podcast cuenta los que te faltan.</li>
+      <li>Al abrir la pestaña la app busca episodios nuevos; ${k("↻")} lo hace cuando quieras.</li>
+      ${isDesktop ? "" : "<li>En la versión web algunos podcasts no dejan leerse desde el navegador; en la app de escritorio y en la de Android funcionan todos.</li>"}
     </ul>`,
   },
   {
@@ -96,6 +121,8 @@ const SECTIONS: Section[] = [
       <li><b>TRANSIC.</b> (en la ventana FX): la canción que termina baja mientras empieza la siguiente. Entre 4 y 8 segundos suena como en la radio.</li>
       <li><b>VELOC.</b> de 0,5× a 2×: ideal para practicar un instrumento, aprender una letra o escuchar audiolibros más rápido. Clic en el botón para volver a 1×.</li>
       <li><b>NIVELAR</b> iguala el volumen entre canciones: mide cada una la primera vez que suena, así no tienes que mover el volumen.</li>
+      <li><b>ReplayGain:</b> si tus archivos ya traen su ajuste de volumen (lo agregan programas como foobar2000 o MusicBrainz Picard), la app lo usa de inmediato. En <b>⚙ Ajustes → Sonido</b> eliges por canción, por álbum (respeta las diferencias dentro del disco) o no usarlo.</li>
+      <li><b>APAGAR</b> es un temporizador: la música se apaga sola en 15 minutos a 2 horas, bajando el volumen el último medio minuto, o al terminar la canción. Mientras está activo, la pantalla muestra <b>ZZ</b> con los minutos que faltan.</li>
     </ul>`,
   },
   {
@@ -126,6 +153,7 @@ const SECTIONS: Section[] = [
       <li><b>LISTA</b> oculta la biblioteca y deja solo el reproductor; con <b>EQ</b> también ocultas el ecualizador.</li>
       <li><b>A</b>: siempre visible encima de las demás ventanas. <b>D</b>: tamaño doble (en <b>⚙ Ajustes → Ventana</b> también hay 1,5×).</li>
       <li>El <b>ícono de la barra de menú</b> (Mac) o de la bandeja del sistema (Windows y Linux) tiene reproducir/pausa, anterior, siguiente y detener sin abrir la ventana.</li>
+      <li><b>Teclas globales:</b> las teclas multimedia del teclado y ${k("Ctrl+Alt+Espacio")} (pausa), ${k("Ctrl+Alt+← →")} (anterior/siguiente) y ${k("Ctrl+Alt+↑ ↓")} (volumen) funcionan aunque la app esté minimizada o detrás de otra ventana. Se apagan en <b>⚙ Ajustes → Ventana</b>. En Mac, la primera vez el sistema puede pedir permiso de <b>Accesibilidad</b> para las teclas multimedia.</li>
     </ul>`,
   },
   {
@@ -150,6 +178,10 @@ const SECTIONS: Section[] = [
       <tr><td>${k("S")} · ${k("R")}</td><td>Aleatorio · repetir</td></tr>
       <tr><td>${k("L")}</td><td>Abrir canciones o videos</td></tr>
       <tr><td>${k("I")}</td><td>Información de lo que suena</td></tr>
+      <tr><td>${k("J")}</td><td>Saltar a una canción o radio</td></tr>
+      <tr><td>${k("K")} · ${k("G")}</td><td>Letra · reloj grande</td></tr>
+      <tr><td>${k("M")} · ${k(",")} ${k(".")}</td><td>Poner marcador · saltar entre marcadores</td></tr>
+      <tr><td>${k("Ctrl+Z")}</td><td>Deshacer el último cambio de la lista</td></tr>
       <tr><td>${k("F")}</td><td>Visualizador a pantalla completa</td></tr>
       <tr><td>${k("/")}</td><td>Buscar en tu música</td></tr>
       <tr><td>${k("H")} · ${k("F1")}</td><td>Esta ayuda</td></tr>
@@ -167,6 +199,9 @@ const SECTIONS: Section[] = [
       <li><b>Videoclips como música:</b> ponlos en la lista y oculta la imagen con ✕; siguen sonando como cualquier canción.</li>
       <li><b>Arma listas por momento</b> (trabajo, ejercicio, viaje) en <b>Mis listas…</b> y ábrelas con un clic.</li>
       <li><b>Descubre lo que más escuchas:</b> ordena tu música por <b>Más escuchadas</b>.</li>
+      <li><b>Para dormir:</b> pon una lista tranquila, activa <b>APAGAR</b> en 30 minutos y la música se irá apagando sola.</li>
+      <li><b>Mezclas y audiolibros largos:</b> pon marcadores con ${k("M")} en tus partes favoritas; la app además recuerda dónde ibas.</li>
+      <li><b>Canta con la letra:</b> guarda el archivo .lrc junto a la canción y abre <b>LETRA</b>; combínalo con el ambiente <b>Karaoke</b>.</li>
       ${isDesktop ? "<li><b>Mientras trabajas:</b> modo persiana + <b>A</b> (siempre visible): queda una barrita encima de todo; o controla la música desde el ícono de la barra de menú.</li>" : ""}
       <li><b>Pasa todo a otro equipo:</b> <b>⚙ Ajustes → Respaldo</b> guarda tus radios, favoritas, listas y ajustes en un archivo.</li>
     </ul>`,

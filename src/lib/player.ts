@@ -2,17 +2,25 @@
 import { AudioEngine, type EngineState } from "./engine";
 import { Emitter } from "./emitter";
 import { displayName, uid } from "./format";
+import { dbGet, dbPut } from "./db";
+import { formatTime } from "./format";
 import { readMeta } from "./id3";
+import { fromTags, parseLrc, type Lyrics } from "./lyrics";
+import { readVorbisTags } from "./vorbis";
 import { isDesktop, radioUrl } from "./desktop";
 import { Library, type OpenedTrack, type Track } from "./library";
 import { setupMediaSession, updateMediaSession } from "./mediaSession";
 import { countClick } from "./radioBrowser";
 import { isPlaylistUrl, parseStationList, RadioStore, type Station } from "./radios";
+import { PodcastStore, type Episode, type Feed } from "./podcasts";
 import { Sequencer } from "./sequencer";
 import { loadSettings, saveSettings, SKINS, type Settings } from "./settings";
 
-export type PlayItem = { kind: "track"; track: Track } | { kind: "radio"; station: Station };
-export type ContextKind = "library" | "playlist" | "radios" | "search";
+export type PlayItem =
+  | { kind: "track"; track: Track }
+  | { kind: "radio"; station: Station }
+  | { kind: "episode"; feed: Feed; ep: Episode };
+export type ContextKind = "library" | "playlist" | "radios" | "search" | "podcasts";
 
 export interface PlaylistEntry {
   key: string;
@@ -40,10 +48,18 @@ type PlayerEvents = {
   toast: string;
   playlist: void;
   settings: void;
+  lyrics: void;
+  wave: void;
+  marks: void;
+  sleep: void;
 };
 
 const STATE_KEY = "virtualnamp.state.v1";
 const LISTS_KEY = "virtualnamp.lists.v1";
+const MARKS_KEY = "virtualnamp.marks.v1";
+const POS_KEY = "virtualnamp.positions.v1";
+/** Pistas más largas que esto recuerdan dónde ibas (audiolibros, mezclas, podcasts). */
+const LONG_TRACK = 20 * 60;
 
 /** Lista de reproducción guardada con nombre. */
 export interface SavedList {
@@ -57,6 +73,7 @@ export class Player extends Emitter<PlayerEvents> {
   readonly engine = new AudioEngine();
   readonly library = new Library();
   readonly radios = new RadioStore();
+  readonly podcasts = new PodcastStore();
   settings: Settings = loadSettings();
   playlist: PlaylistEntry[] = [];
   lists: SavedList[] = loadLists();
@@ -66,9 +83,21 @@ export class Player extends Emitter<PlayerEvents> {
   info: NowInfo | null = null;
   cover?: string;
   error?: string;
+  /** Letra de lo que suena: undefined mientras se busca, null si no hay. */
+  lyrics: Lyrics | null | undefined = null;
+  /** Forma de onda de la pista que suena (null si no hay). */
+  wave: Uint8Array | null = null;
+  /** Marcadores por pista: segundos. */
+  private marks: Record<string, number[]> = loadJson(MARKS_KEY, {});
+  /** Dónde ibas en cada pista larga. */
+  private positions: Record<string, number> = loadJson(POS_KEY, {});
+  /** Segundo en el que debe empezar la próxima carga (al seguir donde ibas). */
+  private resumeAt: { key: string; t: number } | null = null;
+  private lastPosSave = 0;
 
   private trackSeq = new Sequencer();
   private stationSeq = new Sequencer();
+  private episodeSeq = new Sequencer();
   private searchItems = new Map<string, Station>();
   private objectUrl?: string;
   private loadToken = 0;
@@ -103,6 +132,12 @@ export class Player extends Emitter<PlayerEvents> {
     });
     e.on("time", (t) => {
       this.emit("time", t);
+      // Cada 5 s se guarda dónde vas (por si la app se cierra de golpe).
+      if (Math.abs(t - this.lastPosSave) > 5 && this.engine.state === "playing") {
+        this.lastPosSave = t;
+        this.rememberPosition();
+        this.schedulePersist();
+      }
       this.countPlay(t);
       this.maybeCrossfade(t);
     });
@@ -116,7 +151,10 @@ export class Player extends Emitter<PlayerEvents> {
         this.syncMediaSession();
       }
     });
-    e.on("ended", () => this.next(true));
+    e.on("ended", () => {
+      if (this.sleepEnd) return this.sleepNow();
+      this.next(true);
+    });
     // Un archivo que resultó tener imagen (un .webm, por ejemplo) queda marcado como video.
     e.on("video", (has) => {
       const cur = this.current?.item;
@@ -139,15 +177,35 @@ export class Player extends Emitter<PlayerEvents> {
     this.library.subscribe(() => this.emit("change", undefined));
 
     setupMediaSession({
-      play: () => this.play(),
-      pause: () => this.pause(),
-      stop: () => this.stop(),
-      next: () => this.next(),
-      prev: () => this.prev(),
+      play: () => this.remote("play"),
+      pause: () => this.remote("pause"),
+      stop: () => this.remote("stop"),
+      next: () => this.remote("next"),
+      prev: () => this.remote("prev"),
       seekTo: (t) => this.seek(t),
     });
     this.restore();
     window.addEventListener("pagehide", () => this.persist());
+  }
+
+  private lastRemote = 0;
+  /**
+   * Órdenes de fuera de la ventana (teclas multimedia, bandeja, pantalla de bloqueo). Una misma
+   * tecla puede llegar dos veces (por el sistema y por las teclas globales): se atiende una sola.
+   */
+  remote(action: "play" | "pause" | "toggle" | "stop" | "next" | "prev" | "volup" | "voldown"): void {
+    const now = performance.now();
+    if (action !== "volup" && action !== "voldown") {
+      if (now - this.lastRemote < 350) return;
+      this.lastRemote = now;
+    }
+    if (action === "play") void this.play();
+    else if (action === "pause") this.pause();
+    else if (action === "toggle") this.toggle();
+    else if (action === "stop") this.stop();
+    else if (action === "next") this.next();
+    else if (action === "prev") this.prev();
+    else this.set("volume", Math.max(0, Math.min(1, this.settings.volume + (action === "volup" ? 0.05 : -0.05))));
   }
 
   // -------------------------------------------------------------------------
@@ -168,6 +226,7 @@ export class Player extends Emitter<PlayerEvents> {
   }
 
   private seqFor(ctx: ContextKind | null): Sequencer {
+    if (ctx === "podcasts") return this.episodeSeq;
     return ctx === "radios" || ctx === "search" ? this.stationSeq : this.trackSeq;
   }
 
@@ -184,6 +243,10 @@ export class Player extends Emitter<PlayerEvents> {
       case "search": {
         const s = this.searchItems.get(key);
         return s ? { kind: "radio", station: s } : null;
+      }
+      case "podcasts": {
+        const f = this.podcasts.episode(key);
+        return f ? { kind: "episode", feed: f.feed, ep: f.ep } : null;
       }
       case "playlist": {
         const e = this.playlist.find((p) => p.key === key);
@@ -222,6 +285,16 @@ export class Player extends Emitter<PlayerEvents> {
         codec: (t.name.match(/\.([a-z0-9]+)$/i)?.[1] ?? "").toUpperCase() || undefined,
         duration: t.duration,
       };
+    } else if (item.kind === "episode") {
+      const { feed, ep } = item;
+      this.info = {
+        title: ep.title,
+        artist: feed.title,
+        album: feed.author ? `Podcast · ${feed.author}` : "Podcast",
+        live: false,
+        codec: (ep.url.split("?")[0].match(/\.([a-z0-9]{2,4})$/i)?.[1] ?? "").toUpperCase() || undefined,
+        duration: ep.duration,
+      };
     } else {
       const s = item.station;
       this.info = {
@@ -236,7 +309,11 @@ export class Player extends Emitter<PlayerEvents> {
   }
 
   private async loadItem(key: string, item: PlayItem): Promise<void> {
+    this.rememberPosition();
     const token = ++this.loadToken;
+    this.lastPosSave = 0;
+    this.wave = null;
+    this.emit("wave", undefined);
     this.current = { key, item };
     this.error = undefined;
     this.setInfo(item);
@@ -264,24 +341,72 @@ export class Player extends Emitter<PlayerEvents> {
       }
       if (media.revoke) this.objectUrl = media.url;
       const tr = item.track;
-      this.engine.prepareLevel(this.settings.level ? (tr.gainDb ?? 0) : 0);
+      this.engine.prepareLevel(this.gainFor(tr));
       const loaded = this.engine.load(media.url, false, media.url, tr.size, tr.duration, !!tr.video || media.type?.startsWith("video/"));
       if (this.settings.level && tr.gainDb == null) void loaded.then((ok) => ok && this.measure(token, tr, media.url));
-      // Carátula y datos exactos del archivo, sin frenar el arranque.
-      if (/\.mp3$/i.test(item.track.name) || media.type === "audio/mpeg") {
-        readMeta(media.src, { cover: true })
-          .then((m) => {
-            if (token !== this.loadToken || !this.info) return;
-            if (m.cover) this.cover = URL.createObjectURL(new Blob([m.cover.data as BlobPart], { type: m.cover.mime }));
-            if (m.bitrate) this.info.kbps = m.bitrate;
-            if (m.sampleRate) this.info.khz = Math.round(m.sampleRate / 1000);
-            if (m.channels) this.info.channels = m.channels;
-            this.emit("track", undefined);
-            this.syncMediaSession();
-          })
-          .catch(() => {});
+      // Seguir donde ibas: al reabrir la app o en una pista larga que quedó a medias.
+      const saved = this.resumeAt?.key === key ? this.resumeAt.t : this.settings.resume ? this.positions[tr.id] : undefined;
+      this.resumeAt = null;
+      if (saved && saved > 3) {
+        void loaded.then((ok) => {
+          if (!ok || token !== this.loadToken) return;
+          this.engine.seek(saved);
+          this.emit("toast", `Sigue donde ibas: ${formatTime(saved)}`);
+        });
+      }
+      if (this.settings.showWave && !tr.video) void loaded.then((ok) => (ok ? this.loadWave(token, tr, media.url) : undefined));
+      // Carátula, letra, ReplayGain y datos exactos del archivo, sin frenar el arranque.
+      this.lyrics = undefined;
+      this.emit("lyrics", undefined);
+      const sidecar = this.library.sidecarLyrics(tr).catch(() => null);
+      let tags: Promise<{ lyrics?: string; syncedLyrics?: Array<{ time: number; text: string }>; rgTrack?: number; rgAlbum?: number } | null>;
+      if (/\.mp3$/i.test(tr.name) || media.type === "audio/mpeg") {
+        tags = readMeta(media.src, { cover: true }).then((m) => {
+          if (token !== this.loadToken || !this.info) return m;
+          if (m.cover) this.cover = URL.createObjectURL(new Blob([m.cover.data as BlobPart], { type: m.cover.mime }));
+          if (m.bitrate) this.info.kbps = m.bitrate;
+          if (m.sampleRate) this.info.khz = Math.round(m.sampleRate / 1000);
+          if (m.channels) this.info.channels = m.channels;
+          this.emit("track", undefined);
+          this.syncMediaSession();
+          return m;
+        });
+      } else if (/\.(flac|ogg|oga|opus)$/i.test(tr.name)) tags = readVorbisTags(media.src);
+      else tags = Promise.resolve(null);
+      void Promise.all([sidecar, tags.catch(() => null)]).then(([side, tag]) => {
+        if (token !== this.loadToken) return;
+        // Ganancia del archivo: se guarda para aplicarla desde el comienzo la próxima vez.
+        if (tag && (tag.rgTrack !== tr.rgTrack || tag.rgAlbum !== tr.rgAlbum)) {
+          tr.rgTrack = tag.rgTrack;
+          tr.rgAlbum = tag.rgAlbum;
+          this.library.update(tr.id, { rgTrack: tag.rgTrack, rgAlbum: tag.rgAlbum });
+          this.engine.setLevel(this.gainFor(tr));
+        }
+        // Letra: el .lrc con tiempos manda; luego la de la canción; luego el .lrc/.txt sin tiempos.
+        const fromFile = side ? parseLrc(side) : null;
+        const fromTag = tag ? fromTags(tag) : null;
+        this.lyrics = (fromFile?.synced ? fromFile : null) ?? (fromTag?.synced ? fromTag : null) ?? fromTag ?? fromFile ?? null;
+        this.emit("lyrics", undefined);
+      });
+    } else if (item.kind === "episode") {
+      this.lyrics = null;
+      this.emit("lyrics", undefined);
+      const { feed, ep } = item;
+      this.cover = feed.image;
+      this.engine.prepareLevel(0);
+      // En el escritorio pasa por el servidor local (sirve http:// y deja adelantar).
+      const loaded = this.engine.load(isDesktop ? radioUrl(ep.url) : ep.url, false, ep.url, ep.size ?? 0, ep.duration ?? 0, !!ep.type?.startsWith("video/"));
+      const saved = this.settings.resume ? this.positions[ep.id] : undefined;
+      if (saved && saved > 3) {
+        void loaded.then((ok) => {
+          if (!ok || token !== this.loadToken) return;
+          this.engine.seek(saved);
+          this.emit("toast", `Sigue donde ibas: ${formatTime(saved)}`);
+        });
       }
     } else {
+      this.lyrics = null;
+      this.emit("lyrics", undefined);
       const st = item.station;
       let url = st.url;
       if (isPlaylistUrl(url)) url = (await resolvePlaylist(url)) ?? url;
@@ -305,6 +430,99 @@ export class Player extends Emitter<PlayerEvents> {
     if (t0) this.library.update(t0.id, { plays: (t0.plays ?? 0) + 1, lastPlayed: Date.now() });
   }
 
+  /**
+   * Ajuste de volumen de una canción: el ReplayGain del archivo si lo trae (y está activado), si no
+   * el volumen medido por la app (NIVELAR), si no nada.
+   */
+  gainFor(tr: Track): number {
+    const mode = this.settings.replayGain;
+    const rg = mode === "album" ? (tr.rgAlbum ?? tr.rgTrack) : mode === "track" ? (tr.rgTrack ?? tr.rgAlbum) : undefined;
+    if (rg != null) return rg;
+    return this.settings.level ? (tr.gainDb ?? 0) : 0;
+  }
+
+  /** Forma de onda: guardada de antes o calculada (una vez) a partir del archivo. */
+  private async loadWave(token: number, tr: Track, url: string): Promise<void> {
+    const key = `wave:${tr.id}:${tr.size}`;
+    let w = await dbGet<Uint8Array>("kv", key).catch(() => undefined);
+    if (!w) {
+      // Muy grandes no: habría que decodificarlas enteras en memoria.
+      if (tr.size > 60 * 1024 * 1024 || (tr.duration ?? 0) > 20 * 60) return;
+      await new Promise((r) => setTimeout(r, 900));
+      if (token !== this.loadToken) return;
+      w = (await this.engine.wave(url)) ?? undefined;
+      if (!w) return;
+      void dbPut("kv", w, key).catch(() => {});
+    }
+    if (token !== this.loadToken) return;
+    this.wave = w;
+    this.emit("wave", undefined);
+  }
+
+  // ---------------- Marcadores ----------------
+
+  private currentTrackId(): string | undefined {
+    const it = this.current?.item;
+    return it?.kind === "track" ? it.track.id : undefined;
+  }
+
+  marksFor(id = this.currentTrackId()): number[] {
+    return id ? (this.marks[id] ?? []) : [];
+  }
+
+  /** Marca el segundo actual (tecla M). */
+  addMark(): void {
+    const id = this.currentTrackId();
+    if (!id) return void this.emit("toast", "Los marcadores son para canciones y videos, no para radios");
+    const t = Math.round(this.engine.currentTime * 10) / 10;
+    const list = this.marksFor(id).filter((x) => Math.abs(x - t) > 1);
+    this.marks[id] = [...list, t].sort((a, b) => a - b).slice(0, 50);
+    this.saveMarks();
+    this.emit("toast", `Marcador en ${formatTime(t)}`);
+  }
+
+  removeMark(t: number, id = this.currentTrackId()): void {
+    if (!id) return;
+    this.marks[id] = this.marksFor(id).filter((x) => x !== t);
+    if (!this.marks[id].length) delete this.marks[id];
+    this.saveMarks();
+  }
+
+  /** Salta al marcador anterior o siguiente (teclas , y .). */
+  jumpMark(dir: 1 | -1): void {
+    const list = this.marksFor();
+    if (!list.length) return void this.emit("toast", "Esta pista no tiene marcadores: pon uno con la tecla M");
+    const t = this.engine.currentTime;
+    const target = dir > 0 ? list.find((x) => x > t + 0.5) : [...list].reverse().find((x) => x < t - 1.5);
+    if (target == null) return void this.emit("toast", dir > 0 ? "No hay más marcadores adelante" : "No hay marcadores antes");
+    this.seek(target);
+  }
+
+  private saveMarks(): void {
+    saveJson(MARKS_KEY, this.marks);
+    this.emit("marks", undefined);
+  }
+
+  /** Guarda dónde vas en una pista larga (o lo borra si ya casi terminó). */
+  private rememberPosition(): void {
+    const it = this.current?.item;
+    const ep = it?.kind === "episode" ? it.ep : undefined;
+    const id = ep ? ep.id : this.currentTrackId();
+    const d = this.engine.duration;
+    if (!id || !d || !this.engine.src) return;
+    const t = this.engine.currentTime;
+    const had = id in this.positions;
+    // Episodio casi terminado: queda como escuchado.
+    if (ep && t >= d - 60 && d > 60 && !this.podcasts.done.has(ep.id)) this.podcasts.markDone(ep.id);
+    if ((d >= LONG_TRACK || ep) && t > 30 && t < d - 30) this.positions[id] = Math.round(t);
+    else if (had) delete this.positions[id];
+    else return;
+    // Solo las 300 más recientes.
+    const keys = Object.keys(this.positions);
+    if (keys.length > 300) for (const k of keys.slice(0, keys.length - 300)) delete this.positions[k];
+    saveJson(POS_KEY, this.positions);
+  }
+
   /** Mide el volumen de la canción (una sola vez) para nivelarla con las demás. */
   private measure(token: number, tr: Track, url: string): void {
     // Muy grandes no: habría que decodificarlas enteras en memoria.
@@ -315,7 +533,7 @@ export class Player extends Emitter<PlayerEvents> {
       if (db == null) return;
       this.library.update(tr.id, { gainDb: db });
       tr.gainDb = db;
-      if (token === this.loadToken && this.settings.level) this.engine.setLevel(db);
+      if (token === this.loadToken && this.settings.level) this.engine.setLevel(this.gainFor(tr));
     }, 1200);
   }
 
@@ -325,7 +543,7 @@ export class Player extends Emitter<PlayerEvents> {
   private maybeCrossfade(t: number): void {
     const secs = this.settings.crossfade;
     const cur = this.current;
-    if (!secs || cur?.item.kind !== "track" || this.xfading || !this.engine.canCrossfade) return;
+    if (!secs || cur?.item.kind !== "track" || this.xfading || !this.engine.canCrossfade || this.sleepEnd) return;
     const d = this.engine.duration;
     if (!d || d < secs * 2 + 4) return;
     if ((d - t) / this.engine.speed > secs) return;
@@ -382,12 +600,12 @@ export class Player extends Emitter<PlayerEvents> {
 
   next(auto = false): void {
     const seq = this.seqFor(this.context);
+    // "Quitar al terminar": la canción que acaba de sonar sale de la lista.
+    const done = auto && this.settings.removePlayed && this.context === "playlist" ? this.current?.key : undefined;
     const key = seq.next(auto);
-    if (!key) {
-      this.engine.stop();
-      return;
-    }
-    this.loadKey(key);
+    if (!key) this.engine.stop();
+    else void this.loadKey(key);
+    if (done && done !== key) this.removeFromPlaylist([done], false);
   }
 
   prev(): void {
@@ -433,13 +651,72 @@ export class Player extends Emitter<PlayerEvents> {
       updateMediaSession(i && st !== "error" ? { ...i, artwork: this.cover } : null, false);
       return;
     }
-    const station = this.current?.item.kind === "radio" ? this.current.item.station : undefined;
+    const it = this.current?.item;
+    const station = it?.kind === "radio" ? it.station : undefined;
     updateMediaSession(
       { title: i.title, artist: i.artist, album: i.album, live: i.live, artwork: this.cover ?? station?.favicon },
       st === "playing" || st === "loading",
       this.engine.duration,
       this.engine.currentTime,
     );
+  }
+
+  // -------------------------------------------------------------------------
+  // Temporizador para apagar
+  // -------------------------------------------------------------------------
+
+  /** Hora (ms) a la que se apaga, o null. */
+  sleepAt: number | null = null;
+  /** Apagar al terminar la canción que suena. */
+  sleepEnd = false;
+  private sleepTimer = 0;
+  private sleepFading = false;
+
+  /** minutos > 0: apaga en ese tiempo (bajando el volumen el último medio minuto); "end": al terminar la canción; 0: cancela. */
+  setSleep(minutes: number | "end"): void {
+    clearInterval(this.sleepTimer);
+    this.restoreSleepVolume();
+    this.sleepAt = null;
+    this.sleepEnd = minutes === "end";
+    if (typeof minutes === "number" && minutes > 0) {
+      this.sleepAt = Date.now() + minutes * 60_000;
+      this.sleepTimer = window.setInterval(() => this.sleepTick(), 1000);
+    }
+    this.emit("sleep", undefined);
+  }
+
+  /** Segundos que faltan para apagar (null si no hay temporizador por tiempo). */
+  get sleepLeft(): number | null {
+    return this.sleepAt == null ? null : Math.max(0, Math.round((this.sleepAt - Date.now()) / 1000));
+  }
+
+  private sleepTick(): void {
+    const left = this.sleepLeft;
+    if (left == null) return;
+    if (left <= 30 && this.engine.state === "playing") {
+      // Baja el volumen poco a poco hasta el silencio.
+      this.sleepFading = true;
+      this.engine.setVolume(this.settings.volume * (left / 30));
+    }
+    if (left <= 0) this.sleepNow();
+    this.emit("sleep", undefined);
+  }
+
+  private sleepNow(): void {
+    clearInterval(this.sleepTimer);
+    this.sleepAt = null;
+    this.sleepEnd = false;
+    this.pause();
+    this.restoreSleepVolume();
+    this.emit("sleep", undefined);
+    this.emit("toast", "Temporizador: la música se apagó");
+  }
+
+  private restoreSleepVolume(): void {
+    if (!this.sleepFading) return;
+    this.sleepFading = false;
+    // Un momento después de pausar, para que no suene un golpe de volumen.
+    setTimeout(() => this.engine.setVolume(this.settings.volume), 400);
   }
 
   // -------------------------------------------------------------------------
@@ -454,11 +731,11 @@ export class Player extends Emitter<PlayerEvents> {
     if (key === "eq") e.setEq(value as Settings["eq"]);
     if (key === "fx") e.setFx(value as Settings["fx"]);
     if (key === "speed") e.setRate(value as number);
-    if (key === "level") {
+    if (key === "level" || key === "replayGain") {
       const cur = this.current?.item;
       const tr = cur?.kind === "track" ? cur.track : undefined;
-      e.setLevel(value && tr ? (tr.gainDb ?? 0) : 0);
-      if (value && tr && tr.gainDb == null && e.src) this.measure(this.loadToken, tr, e.src);
+      e.setLevel(tr ? this.gainFor(tr) : 0);
+      if (key === "level" && value && tr && tr.gainDb == null && e.src) this.measure(this.loadToken, tr, e.src);
     }
     if (key === "compat") e.compat = value as boolean;
     if (key === "shuffle") this.trackSeq.setShuffle(value as boolean);
@@ -471,14 +748,33 @@ export class Player extends Emitter<PlayerEvents> {
   // Lista de reproducción
   // -------------------------------------------------------------------------
 
+  /** Copias de la lista antes de cada cambio, para deshacer (Ctrl+Z). */
+  private undoStack: PlaylistEntry[][] = [];
+  get canUndo(): boolean {
+    return this.undoStack.length > 0;
+  }
+  private snapshot(): void {
+    this.undoStack.push(this.playlist.map((e) => ({ ...e })));
+    if (this.undoStack.length > 30) this.undoStack.shift();
+  }
+  undoPlaylist(): void {
+    const prev = this.undoStack.pop();
+    if (!prev) return void this.emit("toast", "No hay cambios de la lista para deshacer");
+    this.playlist = prev;
+    this.playlistChanged();
+    this.emit("toast", "Lista: se deshizo el último cambio");
+  }
+
   addToPlaylist(items: Array<{ track?: string; station?: Station }>, playNow = false): void {
+    this.snapshot();
     const entries = items.map((i) => ({ key: uid(), ...i }));
     this.playlist.push(...entries);
     this.playlistChanged();
     if (playNow && entries[0]) this.playIn("playlist", this.playlist.map((p) => p.key), entries[0].key);
   }
 
-  removeFromPlaylist(keys: string[]): void {
+  removeFromPlaylist(keys: string[], undoable = true): void {
+    if (undoable) this.snapshot();
     const set = new Set(keys);
     this.playlist = this.playlist.filter((p) => !set.has(p.key));
     this.playlistChanged();
@@ -488,12 +784,14 @@ export class Player extends Emitter<PlayerEvents> {
     const i = this.playlist.findIndex((p) => p.key === key);
     const j = i + delta;
     if (i < 0 || j < 0 || j >= this.playlist.length) return;
+    this.snapshot();
     const [e] = this.playlist.splice(i, 1);
     this.playlist.splice(j, 0, e);
     this.playlistChanged();
   }
 
   clearPlaylist(): void {
+    this.snapshot();
     this.playlist = [];
     this.playlistChanged();
   }
@@ -503,6 +801,7 @@ export class Player extends Emitter<PlayerEvents> {
       const t = p.track ? this.library.get(p.track) : undefined;
       return (by === "artist" ? `${t?.artist ?? ""} ${t?.title ?? p.station?.name ?? ""}` : t?.title ?? p.station?.name ?? "").toLowerCase();
     };
+    this.snapshot();
     if (by === "random") {
       for (let i = this.playlist.length - 1; i > 0; i--) {
         const j = Math.floor(Math.random() * (i + 1));
@@ -541,6 +840,7 @@ export class Player extends Emitter<PlayerEvents> {
           key: cur.key,
           track: cur.item.kind === "track" ? cur.item.track.id : undefined,
           station: cur.item.kind === "radio" ? cur.item.station : undefined,
+          pos: cur.item.kind === "track" && this.engine.src ? Math.round(this.engine.currentTime) : undefined,
         }
       : null;
     try {
@@ -564,7 +864,7 @@ export class Player extends Emitter<PlayerEvents> {
     }
   }
 
-  private pendingLast: { context: ContextKind | null; key: string; track?: string; station?: Station } | null = null;
+  private pendingLast: { context: ContextKind | null; key: string; track?: string; station?: Station; pos?: number } | null = null;
 
   /** Tras cargar la biblioteca, muestra la última canción o emisora (sin reproducirla). */
   restoreLast(): void {
@@ -596,6 +896,8 @@ export class Player extends Emitter<PlayerEvents> {
     this.seqFor(ctx).setList(keys, key);
     this.current = { key, item };
     this.setInfo(item);
+    // Al darle play, sigue donde quedó.
+    if (this.settings.resume && item.kind === "track" && last.pos && last.pos > 3) this.resumeAt = { key, t: last.pos };
     this.emit("track", undefined);
   }
 
@@ -618,6 +920,7 @@ export class Player extends Emitter<PlayerEvents> {
     const l = this.lists.find((x) => x.id === id);
     if (!l) return 0;
     const ok = l.items.filter((i) => (i.track ? !!this.library.get(i.track) : !!i.station?.url));
+    this.snapshot();
     this.playlist = ok.map((i) => ({ key: uid(), ...i }));
     this.playlistChanged();
     return l.items.length - ok.length;
@@ -698,6 +1001,23 @@ function sanitizeLists(raw: unknown): SavedList[] {
       updated: Number(l.updated) || Date.now(),
       items: l.items.filter((i) => i && (typeof i.track === "string" || (i.station && typeof i.station.url === "string"))),
     }));
+}
+
+function loadJson<T>(key: string, def: T): T {
+  try {
+    const v = JSON.parse(localStorage.getItem(key) || "null");
+    return v && typeof v === "object" ? (v as T) : def;
+  } catch {
+    return def;
+  }
+}
+
+function saveJson(key: string, v: unknown): void {
+  try {
+    localStorage.setItem(key, JSON.stringify(v));
+  } catch {
+    /* sin espacio */
+  }
 }
 
 function loadLists(): SavedList[] {

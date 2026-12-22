@@ -62,13 +62,16 @@ diferencias entre plataformas se resuelven en los adaptadores y en banderas (`is
 | `lib/frames.ts` | Cuadros MP3/AAC: cortes para el visualizador de radios, MP3 sin etiquetas | `frames.test.ts` |
 | `lib/player.ts` | Controlador y estado de la sesión; guardado y respaldo | navegador |
 | `lib/library.ts` | Biblioteca: carpetas (web, escritorio), archivos copiados, música del teléfono; reescaneo | navegador |
-| `lib/id3.ts` | Etiquetas ID3 y duración/kbps de MP3 | `id3.test.ts` |
+| `lib/id3.ts` | Etiquetas ID3 (incluidas letras USLT/SYLT y ReplayGain) y duración/kbps de MP3 | `id3.test.ts`, `lyrics.test.ts` |
+| `lib/vorbis.ts` | Comentarios de FLAC, OGG y OPUS: letra y ReplayGain | `lyrics.test.ts` |
+| `lib/lyrics.ts` | Letras: LRC con tiempos, texto plano, línea actual | `lyrics.test.ts` |
+| `lib/podcasts.ts` | Feeds RSS, búsqueda en el directorio, suscripciones y episodios escuchados | `podcasts.test.ts` |
 | `lib/radios.ts`, `lib/radioBrowser.ts` | Favoritas, M3U/PLS/JSON; directorio con servidores espejo | `logic.test.ts` |
 | `lib/sequencer.ts` | Aleatorio y repetición | `logic.test.ts` |
 | `lib/settings.ts` | Ajustes con valores por defecto y saneados al leer | `logic.test.ts` |
 | `lib/markdown.ts` | Muestra los documentos legales (HTML escapado) | `markdown.test.ts` |
 | `ui/*` | Ventanas, listas virtuales, visualizadores, diálogos | navegador y escritorio |
-| `src-tauri/src/lib.rs` | Escaneo de carpetas, permisos por carpeta, servidor local de archivos y radios, bandeja | `cargo test` |
+| `src-tauri/src/lib.rs` | Escaneo de carpetas, permisos por carpeta, servidor local de archivos, letras y radios/podcasts (con rangos), bandeja y teclas globales | `cargo test` |
 
 ## 4. Flujo de una canción
 

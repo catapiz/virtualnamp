@@ -53,8 +53,9 @@ esté al día y que no entre ninguna licencia no aprobada.
 
 - [adler2](https://github.com/oyvindln/adler2) 2.0.1
 
-### Apache-2.0 (2)
+### Apache-2.0 (3)
 
+- [gethostname](https://codeberg.org/swsnr/gethostname.rs.git) 1.1.0
 - [sync_wrapper](https://github.com/Actyx/sync_wrapper) 1.0.3
 - [tao](https://github.com/tauri-apps/tao) 0.38.0
 
@@ -74,7 +75,7 @@ esté al día y que no entre ninguna licencia no aprobada.
 
 - [rustls](https://github.com/rustls/rustls) 0.23.49
 
-### Apache-2.0 OR MIT (36)
+### Apache-2.0 OR MIT (38)
 
 - [ascii](https://github.com/tomprogrammer/rust-ascii) 1.1.0
 - [async-channel](https://github.com/smol-rs/async-channel) 2.5.0
@@ -88,6 +89,7 @@ esté al día y que no entre ninguna licencia no aprobada.
 - [event-listener](https://github.com/smol-rs/event-listener) 5.4.2
 - [event-listener-strategy](https://github.com/smol-rs/event-listener-strategy) 0.5.4
 - [fastrand](https://github.com/smol-rs/fastrand) 2.5.0
+- [global-hotkey](https://github.com/tauri-apps/global-hotkey) 0.8.0
 - [idna_adapter](https://github.com/hsivonen/idna_adapter) 1.2.2
 - [indexmap](https://github.com/bluss/indexmap) 1.9.3
 - [indexmap](https://github.com/indexmap-rs/indexmap) 2.15.0
@@ -103,6 +105,7 @@ esté al día y que no entre ninguna licencia no aprobada.
 - [tauri-macros](https://github.com/tauri-apps/tauri) 2.8.1
 - [tauri-plugin-dialog](https://github.com/tauri-apps/plugins-workspace) 2.9.0
 - [tauri-plugin-fs](https://github.com/tauri-apps/plugins-workspace) 2.8.0
+- [tauri-plugin-global-shortcut](https://github.com/tauri-apps/plugins-workspace) 2.4.1
 - [tauri-runtime](https://github.com/tauri-apps/tauri) 2.13.1
 - [tauri-runtime-wry](https://github.com/tauri-apps/tauri) 2.14.0
 - [tauri-utils](https://github.com/tauri-apps/tauri) 2.11.1
@@ -113,8 +116,10 @@ esté al día y que no entre ninguna licencia no aprobada.
 - [wry](https://github.com/tauri-apps/wry) 0.58.2
 - [zeroize](https://github.com/RustCrypto/utils) 1.9.2
 
-### Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT (3)
+### Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT (5)
 
+- [linux-raw-sys](https://github.com/sunfishcode/linux-raw-sys) 0.12.1
+- [rustix](https://github.com/bytecodealliance/rustix) 1.1.6
 - [wasi](https://github.com/bytecodealliance/wasi) 0.11.1+wasi-snapshot-preview1
 - [wasip2](https://github.com/bytecodealliance/wasi-rs) 1.0.4+wasi-0.2.12
 - [wit-bindgen](https://github.com/bytecodealliance/wit-bindgen) 0.57.1
@@ -254,7 +259,7 @@ esté al día y que no entre ninguna licencia no aprobada.
 - [x11-dl](https://github.com/AltF02/x11-rs.git) 2.21.0
 - [zmij](https://github.com/dtolnay/zmij) 1.0.23
 
-### MIT OR Apache-2.0 (178)
+### MIT OR Apache-2.0 (183)
 
 - [anyhow](https://github.com/dtolnay/anyhow) 1.0.105
 - [base64](https://github.com/marshallpierce/rust-base64) 0.21.7
@@ -285,6 +290,7 @@ esté al día y que no entre ninguna licencia no aprobada.
 - [dyn-clone](https://github.com/dtolnay/dyn-clone) 1.0.20
 - [embed_plist](https://github.com/nvzqz/embed-plist-rs) 1.2.2
 - [erased-serde](https://github.com/dtolnay/erased-serde) 0.4.12
+- [errno](https://github.com/lambda-fairy/rust-errno) 0.3.15
 - [fdeflate](https://github.com/image-rs/fdeflate) 0.3.7
 - [field-offset](https://github.com/Diggsey/rust-field-offset) 0.3.7
 - [flate2](https://github.com/rust-lang/flate2-rs) 1.1.11
@@ -318,6 +324,7 @@ esté al día y que no entre ninguna licencia no aprobada.
 - [jni-sys-macros](https://github.com/jni-rs/jni-sys) 0.4.1
 - [js-sys](https://github.com/wasm-bindgen/wasm-bindgen/tree/master/crates/js-sys) 0.3.107
 - [jsonptr](https://github.com/chanced/jsonptr) 0.8.2
+- [keyboard-types](https://github.com/pyfisch/keyboard-types) 0.7.0
 - [keyboard-types](https://github.com/rust-windowing/keyboard-types) 0.8.3
 - [libc](https://github.com/rust-lang/libc) 0.2.191
 - [lock_api](https://github.com/Amanieu/parking_lot) 0.4.14
@@ -429,20 +436,24 @@ esté al día y que no entre ninguna licencia no aprobada.
 - [windows-sys](https://github.com/microsoft/windows-rs) 0.101.0
 - [windows-sys](https://github.com/microsoft/windows-rs) 0.45.0
 - [windows-sys](https://github.com/microsoft/windows-rs) 0.52.0
+- [windows-sys](https://github.com/microsoft/windows-rs) 0.59.0
 - [windows-sys](https://github.com/microsoft/windows-rs) 0.61.2
 - [windows-targets](https://github.com/microsoft/windows-rs) 0.42.2
 - [windows-targets](https://github.com/microsoft/windows-rs) 0.52.6
 - [windows-threading](https://github.com/microsoft/windows-rs) 0.2.1
 - [windows-version](https://github.com/microsoft/windows-rs) 0.1.7
+- [x11rb](https://github.com/psychon/x11rb) 0.13.2
+- [x11rb-protocol](https://github.com/psychon/x11rb) 0.13.2
 
 ### MIT OR Apache-2.0 OR LGPL-2.1-or-later (2)
 
 - [r-efi](https://github.com/r-efi/r-efi) 5.3.0
 - [r-efi](https://github.com/r-efi/r-efi) 7.2.0
 
-### MIT OR Apache-2.0 OR Zlib (1)
+### MIT OR Apache-2.0 OR Zlib (2)
 
 - [raw-window-handle](https://github.com/rust-windowing/raw-window-handle) 0.6.2
+- [xkeysym](https://github.com/notgull/xkeysym) 0.2.1
 
 ### MIT OR Zlib OR Apache-2.0 (2)
 

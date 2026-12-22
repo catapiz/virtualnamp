@@ -176,6 +176,22 @@ fn is_audio(p: &Path) -> bool {
         .unwrap_or(false)
 }
 
+/// Letras junto a la canción: "Canción.lrc" o "Canción.txt".
+fn is_lyrics(p: &Path) -> bool {
+    matches!(p.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).as_deref(), Some("lrc") | Some("txt"))
+}
+
+/// Una letra se entrega si está en una carpeta autorizada o si tiene el mismo nombre que un
+/// archivo suelto autorizado (en la misma carpeta). Nunca más de 1 MB.
+fn lyrics_allowed<'a>(path: &Path, roots: impl IntoIterator<Item = &'a PathBuf>) -> bool {
+    if std::fs::metadata(path).map(|m| m.len() > 1024 * 1024).unwrap_or(true) {
+        return false;
+    }
+    roots.into_iter().any(|r| {
+        path.starts_with(r) || (is_audio(r) && r.parent() == path.parent() && r.file_stem() == path.file_stem())
+    })
+}
+
 fn mime_for(p: &Path) -> &'static str {
     match p.extension().and_then(|e| e.to_str()).map(|e| e.to_ascii_lowercase()).as_deref() {
         Some("mp3") => "audio/mpeg",
@@ -191,6 +207,7 @@ fn mime_for(p: &Path) -> &'static str {
         Some("mov") => "video/quicktime",
         Some("mkv") => "video/x-matroska",
         Some("ogv") => "video/ogg",
+        Some("lrc") | Some("txt") => "text/plain; charset=utf-8",
         _ => "application/octet-stream",
     }
 }
@@ -303,7 +320,7 @@ fn handle(req: Request, app: &AppHandle, roots: &Roots, token: &str, agent: &ure
         let _ = req.respond(text(403, "Sin permiso"));
         return;
     }
-    let resp = if path == "/file" { serve_file(&req, q("p"), roots) } else { serve_radio(q("u"), agent) };
+    let resp = if path == "/file" { serve_file(&req, q("p"), roots) } else { serve_radio(&req, q("u"), agent) };
     let _ = req.respond(resp);
 }
 
@@ -335,7 +352,10 @@ const DESKTOP_CSP: &str = "default-src 'self'; script-src 'self'; style-src 'sel
 fn serve_file(req: &Request, p: Option<String>, roots: &Roots) -> Response<Body> {
     let Some(p) = p else { return text(400, "Falta la ruta") };
     let Ok(path) = canonical(Path::new(&p)) else { return text(404, "No se encontró el archivo") };
-    let allowed = is_audio(&path) && roots.lock().unwrap().iter().any(|r| path.starts_with(r));
+    let allowed = {
+        let roots = roots.lock().unwrap();
+        (is_audio(&path) && roots.iter().any(|r| path.starts_with(r))) || (is_lyrics(&path) && lyrics_allowed(&path, roots.iter()))
+    };
     if !allowed {
         return text(403, "Archivo fuera de tus carpetas de música");
     }
@@ -398,13 +418,19 @@ fn parse_range(v: &str, size: u64) -> Option<Result<(u64, u64), ()>> {
     Some(Ok((s, e)))
 }
 
-fn serve_radio(u: Option<String>, agent: &ureq::Agent) -> Response<Body> {
+/// Retransmite una radio, o un episodio de podcast (con rangos, para poder adelantar).
+fn serve_radio(req: &Request, u: Option<String>, agent: &ureq::Agent) -> Response<Body> {
     let Some(u) = u else { return text(400, "Falta la dirección") };
     let Ok(target) = tauri::Url::parse(&u) else { return text(400, "Dirección inválida") };
     if !matches!(target.scheme(), "http" | "https") {
         return text(400, "Solo se aceptan direcciones http y https");
     }
-    let res = match agent.get(target.as_str()).header("Icy-MetaData", "0").header("Accept", "*/*").call() {
+    let mut get = agent.get(target.as_str()).header("Icy-MetaData", "0").header("Accept", "*/*");
+    let range = req.headers().iter().find(|h| h.field.equiv("Range")).map(|h| h.value.as_str().to_string());
+    if let Some(r) = range.as_deref().filter(|r| r.starts_with("bytes=") && r.len() < 64) {
+        get = get.header("Range", r);
+    }
+    let res = match get.call() {
         Ok(r) => r,
         Err(e) => return text(502, &format!("No se pudo conectar con la emisora: {e}")),
     };
@@ -423,9 +449,18 @@ fn serve_radio(u: Option<String>, agent: &ureq::Agent) -> Response<Body> {
         .get("content-length")
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.parse::<usize>().ok());
+    let hdr = |k: &str| res.headers().get(k).and_then(|v| v.to_str().ok()).map(str::to_string);
+    let content_range = hdr("content-range").filter(|_| status == 206);
+    let ranges = hdr("accept-ranges").filter(|v| v.contains("bytes"));
     let body: Body = Box::new(res.into_body().into_reader());
-    let mut r = Response::new(StatusCode(200), vec![], body, len, None);
+    let mut r = Response::new(StatusCode(if content_range.is_some() { 206 } else { 200 }), vec![], body, len, None);
     r.add_header(header("Content-Type", &ctype));
+    if let Some(cr) = content_range {
+        r.add_header(header("Content-Range", &cr));
+    }
+    if ranges.is_some() || status == 206 {
+        r.add_header(header("Accept-Ranges", "bytes"));
+    }
     cors(r)
 }
 
@@ -444,6 +479,50 @@ fn tray_now(app: AppHandle, text: String) {
     if let Some(tray) = app.tray_by_id("main") {
         let _ = tray.set_tooltip(Some(&label));
     }
+}
+
+// ---------------------------------------------------------------------------
+// Teclas globales: funcionan aunque la app esté minimizada o detrás de otras ventanas.
+// ---------------------------------------------------------------------------
+
+use tauri_plugin_global_shortcut::{Code, GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
+
+/// Teclas multimedia del teclado y Ctrl+Alt+flechas/espacio, con la acción que mandan a la interfaz.
+fn hotkeys() -> Vec<(Shortcut, &'static str)> {
+    let ca = Some(Modifiers::CONTROL | Modifiers::ALT);
+    vec![
+        (Shortcut::new(None, Code::MediaPlayPause), "toggle"),
+        (Shortcut::new(None, Code::MediaTrackNext), "next"),
+        (Shortcut::new(None, Code::MediaTrackPrevious), "prev"),
+        (Shortcut::new(None, Code::MediaStop), "stop"),
+        (Shortcut::new(ca, Code::Space), "toggle"),
+        (Shortcut::new(ca, Code::ArrowRight), "next"),
+        (Shortcut::new(ca, Code::ArrowLeft), "prev"),
+        (Shortcut::new(ca, Code::ArrowUp), "volup"),
+        (Shortcut::new(ca, Code::ArrowDown), "voldown"),
+    ]
+}
+
+fn hotkey_action(s: &Shortcut) -> Option<&'static str> {
+    hotkeys().into_iter().find(|(k, _)| k.id() == s.id()).map(|(_, a)| a)
+}
+
+/// Activa o desactiva las teclas globales. Devuelve cuántas quedaron activas (otra app puede
+/// tener alguna ocupada; esas se omiten).
+#[tauri::command]
+fn global_keys(app: AppHandle, on: bool) -> usize {
+    let gs = app.global_shortcut();
+    let mut n = 0;
+    for (k, _) in hotkeys() {
+        if on {
+            if gs.is_registered(k) || gs.register(k).is_ok() {
+                n += 1;
+            }
+        } else {
+            let _ = gs.unregister(k);
+        }
+    }
+    n
 }
 
 /// En Linux el ícono de bandeja necesita libappindicator; sin ella, se omite (no se cae la app).
@@ -498,8 +577,19 @@ fn build_tray(app: &tauri::App) -> tauri::Result<()> {
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, shortcut, event| {
+                    if event.state == ShortcutState::Pressed {
+                        if let Some(a) = hotkey_action(shortcut) {
+                            let _ = app.emit("tray", a.to_string());
+                        }
+                    }
+                })
+                .build(),
+        )
         .manage(TrayState(Mutex::new(None)))
-        .invoke_handler(tauri::generate_handler![server_info, music_dir, allow_roots, scan_dir, stat_files, tray_now])
+        .invoke_handler(tauri::generate_handler![server_info, music_dir, allow_roots, scan_dir, stat_files, tray_now, global_keys])
         .setup(|app| {
             let roots: Roots = Arc::new(Mutex::new(HashSet::new()));
             let token = random_token();
@@ -530,7 +620,7 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::{canonical, host_ok, is_audio, mime_for, parse_range, same_token};
+    use super::{canonical, host_ok, is_audio, lyrics_allowed, mime_for, parse_range, same_token};
     use std::path::Path;
 
     #[test]
@@ -609,5 +699,27 @@ mod tests {
         assert!(same_token("abc123", "abc123"));
         assert!(!same_token("abc123", "abc124"));
         assert!(!same_token("abc", "abc123"));
+    }
+
+    #[test]
+    fn lyrics_next_to_songs() {
+        let dir = std::env::temp_dir().join(format!("vn-lrc-{}", std::process::id()));
+        let sub = dir.join("album");
+        std::fs::create_dir_all(&sub).unwrap();
+        let song = canonical(&sub).unwrap().join("Tema.mp3");
+        std::fs::write(&song, b"x").unwrap();
+        let lrc = song.with_extension("lrc");
+        std::fs::write(&lrc, b"[00:01.00]Hola").unwrap();
+        let other = song.with_file_name("Otro.lrc");
+        std::fs::write(&other, b"x").unwrap();
+        let folder = canonical(&dir).unwrap();
+        // Carpeta autorizada: cualquier letra dentro.
+        assert!(lyrics_allowed(&lrc, [&folder]));
+        // Archivo suelto: solo la letra con su mismo nombre.
+        assert!(lyrics_allowed(&lrc, [&song]));
+        assert!(!lyrics_allowed(&other, [&song]));
+        // Fuera de lo autorizado, no.
+        assert!(!lyrics_allowed(&lrc, [&std::env::temp_dir().join("nada")]));
+        std::fs::remove_dir_all(&dir).ok();
     }
 }

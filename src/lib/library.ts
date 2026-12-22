@@ -42,6 +42,9 @@ export interface Track {
   video?: boolean;
   /** Ajuste (dB) para nivelar el volumen con las demás canciones, una vez medido. */
   gainDb?: number;
+  /** ReplayGain guardado en el archivo (dB), por canción y por álbum. */
+  rgTrack?: number;
+  rgAlbum?: number;
   /** Veces escuchada (cuenta al pasar la mitad o 30 s) y cuándo fue la última. */
   plays?: number;
   lastPlayed?: number;
@@ -475,6 +478,33 @@ export class Library {
     }
     const blob = await this.getBlob(t);
     return { url: URL.createObjectURL(blob), revoke: true, src: blob, type: blob.type };
+  }
+
+  /**
+   * Letra en un archivo junto a la canción ("Canción.lrc" o "Canción.txt"), si existe.
+   * Solo para canciones de carpetas del computador (web o escritorio) o archivos sueltos del escritorio.
+   */
+  async sidecarLyrics(t: Track): Promise<string | null> {
+    const swap = (p: string, ext: string) => p.replace(/\.[^./\\]+$/, "") + ext;
+    for (const ext of [".lrc", ".txt"]) {
+      try {
+        if (t.source === "desktop") {
+          const root = this.roots.find((r) => r.id === t.rootId);
+          const base = t.uri ?? (root?.path ? desk.joinPath(root.path, t.path) : null);
+          if (!base) return null;
+          const res = await fetch(desk.fileUrl(swap(base, ext)));
+          if (res.ok) return await res.text();
+        } else if (t.source === "fs") {
+          const root = this.roots.find((r) => r.id === t.rootId);
+          if (!root?.handle || this.status.get(root.id) !== "granted") return null;
+          const f = await (await resolvePath(root.handle, swap(t.path, ext))).getFile();
+          if (f.size <= 1024 * 1024) return await f.text();
+        } else return null;
+      } catch {
+        /* no hay archivo con ese nombre */
+      }
+    }
+    return null;
   }
 
   private async getBlob(t: Track): Promise<Blob> {

@@ -63,6 +63,7 @@ export function mountSettings(p: Player): () => void {
           ? `<fieldset>
         <legend>VENTANA</legend>
         <label class="check"><input type="checkbox" data-set="onTop" ${s.onTop ? "checked" : ""}/> Siempre visible (encima de las demás ventanas)</label>
+        <label class="check"><input type="checkbox" data-set="globalKeys" ${s.globalKeys ? "checked" : ""}/> Teclas globales: las teclas multimedia del teclado y Ctrl+Alt+← → ↑ ↓ / Espacio funcionan aunque la app esté minimizada</label>
         <label class="field">Tamaño <select data-zoom>
           ${[[1, "Normal"], [1.5, "Grande (1,5×)"], [2, "Doble (2×)"]].map(([v, t]) => `<option value="${v}" ${s.zoom === v ? "selected" : ""}>${t}</option>`).join("")}
         </select></label>
@@ -75,6 +76,12 @@ export function mountSettings(p: Player): () => void {
         <legend>SONIDO</legend>
         <label class="check"><input type="checkbox" data-set="compat" ${s.compat ? "checked" : ""}/> Modo compatible (sin ecualizador ni visualizador)</label>
         <p>Actívalo si en tu teléfono la música se corta al bloquear la pantalla o no aparecen los controles en la pantalla de bloqueo. Se aplica desde la próxima canción.</p>
+        <label class="field">ReplayGain <select data-rg>
+          ${[["track", "Por canción"], ["album", "Por álbum"], ["off", "No usar"]].map(([v, t]) => `<option value="${v}" ${s.replayGain === v ? "selected" : ""}>${t}</option>`).join("")}
+        </select></label>
+        <p>Muchos archivos traen guardado cuánto subir o bajar su volumen (ReplayGain). «Por álbum» respeta las diferencias entre canciones de un mismo disco. Si un archivo no lo trae, se usa NIVELAR (ventana FX).</p>
+        <label class="check"><input type="checkbox" data-set="showWave" ${s.showWave ? "checked" : ""}/> Forma de onda sobre la barra de avance</label>
+        <label class="check"><input type="checkbox" data-set="resume" ${s.resume ? "checked" : ""}/> Seguir donde ibas (al abrir la app y en pistas de más de 20 minutos)</label>
       </fieldset>
 
       <fieldset>
@@ -103,6 +110,12 @@ export function mountSettings(p: Player): () => void {
           <kbd>S</kbd><span>Aleatorio</span>
           <kbd>R</kbd><span>Repetir</span>
           <kbd>/</kbd><span>Buscar en la música</span>
+          <kbd>K</kbd><span>Letra de la canción</span>
+          <kbd>G</kbd><span>Reloj grande</span>
+          <kbd>J</kbd><span>Saltar a una canción o radio (buscar)</span>
+          <kbd>Ctrl+Z</kbd><span>Deshacer el último cambio de la lista</span>
+          <kbd>M</kbd><span>Poner un marcador</span>
+          <kbd>, .</kbd><span>Marcador anterior / siguiente</span>
           <kbd>L</kbd><span>Abrir canciones o videos</span>
           <kbd>I</kbd><span>Información de lo que suena</span>
           <kbd>F</kbd><span>Visualizador a pantalla completa</span>
@@ -138,9 +151,10 @@ export function mountSettings(p: Player): () => void {
 
   box.addEventListener("change", (e) => {
     const t = e.target as HTMLInputElement;
-    const key = t.dataset.set as "compat" | "persistImports" | "musicFolderOnly" | "onTop" | undefined;
+    const key = t.dataset.set as "compat" | "persistImports" | "musicFolderOnly" | "onTop" | "showWave" | "resume" | "globalKeys" | undefined;
     if (key) p.set(key, t.checked);
     if (t.matches("[data-zoom]")) p.set("zoom", Number(t.value));
+    if (t.matches("[data-rg]")) p.set("replayGain", t.value as "track" | "album" | "off");
   });
   box.addEventListener("click", async (e) => {
     const t = e.target as HTMLElement;

@@ -1,7 +1,7 @@
 {
   "name": "virtualnamp",
   "private": true,
-  "version": "1.8.1",
+  "version": "1.9.0",
   "type": "module",
   "description": "Reproductor de música y radios por internet (web, PWA y Android)",
   "scripts": {

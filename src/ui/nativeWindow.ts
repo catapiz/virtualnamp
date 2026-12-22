@@ -191,13 +191,19 @@ export function mountNativeWindow(p: Player): void {
   });
 
   // ---------------- Barra de menú / bandeja ----------------
+  // Bandeja y teclas globales (multimedia y Ctrl+Alt+flechas/espacio).
   void listen<string>("tray", (e) => {
     const a = e.payload;
-    if (a === "toggle") p.toggle();
-    if (a === "next") p.next();
-    if (a === "prev") p.prev();
-    if (a === "stop") p.stop();
+    if (["toggle", "next", "prev", "stop", "volup", "voldown"].includes(a)) p.remote(a as "toggle");
   }).catch(() => {});
+  let keysOn: boolean | null = null;
+  const syncKeys = () => {
+    if (keysOn === p.settings.globalKeys) return;
+    keysOn = p.settings.globalKeys;
+    void invoke<number>("global_keys", { on: keysOn }).catch(() => {});
+  };
+  p.on("settings", syncKeys);
+  syncKeys();
   let lastNow = "";
   const sendNow = () => {
     const i = p.info;

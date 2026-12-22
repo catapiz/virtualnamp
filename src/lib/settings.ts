@@ -43,7 +43,22 @@ export interface Settings {
   speed: number;
   /** Efecto del visualizador a pantalla completa. */
   bigVis: BigVisMode;
+  /** Usar el ReplayGain de los archivos: por canción, por álbum o no usarlo. */
+  replayGain: ReplayGainMode;
+  /** Ventanas de letra y de reloj grande. */
+  showLyrics: boolean;
+  showClock: boolean;
+  /** Forma de onda sobre la barra de avance. */
+  showWave: boolean;
+  /** Seguir donde ibas: al abrir la app y en pistas largas (más de 20 min). */
+  resume: boolean;
+  /** App de escritorio: teclas multimedia y Ctrl+Alt+flechas aunque la app no esté al frente. */
+  globalKeys: boolean;
+  /** Quitar de la lista cada canción cuando termina de sonar. */
+  removePlayed: boolean;
 }
+
+export type ReplayGainMode = "track" | "album" | "off";
 
 export const DEFAULT_SETTINGS: Settings = {
   volume: 0.8,
@@ -71,6 +86,13 @@ export const DEFAULT_SETTINGS: Settings = {
   level: false,
   speed: 1,
   bigVis: "ondas",
+  replayGain: "track",
+  showLyrics: false,
+  showClock: false,
+  showWave: true,
+  resume: true,
+  globalKeys: true,
+  removePlayed: false,
 };
 
 const KEY = "virtualnamp.settings.v1";
@@ -89,6 +111,13 @@ export function loadSettings(): Settings {
   s.shade = s.shade === true;
   s.level = s.level === true;
   if (!(BIG_VIS as readonly string[]).includes(s.bigVis)) s.bigVis = "ondas";
+  if (!["track", "album", "off"].includes(s.replayGain)) s.replayGain = "track";
+  s.showLyrics = s.showLyrics === true;
+  s.showClock = s.showClock === true;
+  s.showWave = s.showWave !== false;
+  s.resume = s.resume !== false;
+  s.globalKeys = s.globalKeys !== false;
+  s.removePlayed = s.removePlayed === true;
   s.crossfade = Math.round(num(s.crossfade, 0, 12, 0));
   s.speed = Math.round(num(s.speed, 0.5, 2, 1) * 20) / 20;
   s.onTop = s.onTop === true;

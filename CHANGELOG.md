@@ -3,6 +3,23 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); las versiones siguen
 [Versionado Semántico](https://semver.org/lang/es/).
 
+## 1.9.0
+### Agregado
+- **Podcasts**: pestaña nueva para buscar (directorio de Apple Podcasts) o seguir con enlace RSS,
+  ver episodios, escucharlos con posición recordada y marcarlos como escuchados.
+- **Letras**: ventana LETRA (tecla K) con letras de las etiquetas (ID3 USLT/SYLT, FLAC, OGG, OPUS)
+  o de un archivo `.lrc`/`.txt` junto a la canción; resalta la línea actual y salta con un clic.
+- **Reloj grande**: ventana RELOJ (tecla G) con tiempo transcurrido, restante u hora.
+- **Forma de onda** en la barra de posición y **marcadores** (M, `,` y `.`).
+- **Sigue donde ibas**: al reabrir la app y en pistas largas y episodios.
+- **ReplayGain** por canción o por álbum (⚙ Ajustes → Sonido).
+- **Teclas globales** en la app de escritorio: multimedia y Ctrl+Alt+flechas/Espacio.
+- **Saltar a…** (tecla J), **Deshacer** cambios de la lista (Ctrl+Z) y **Quitar al terminar**.
+- **Temporizador para apagar** con bajada de volumen al final.
+
+### Cambiado
+- Vaciar la lista ya no pregunta: se puede deshacer.
+
 ## 1.8.1
 ### Agregado
 - El código de VirtualNamp se publica con licencia MIT (archivo LICENSE, también en

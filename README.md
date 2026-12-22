@@ -47,13 +47,26 @@ instalable o APK).
   ondas, túnel, fuego y estrellas (clic o flechas para cambiar, **Esc** para salir).
 - **Lista de reproducción** con canciones y radios mezcladas, ordenar, mezclar y guardar `.m3u`.
   En **Mis listas…** guardas la lista con un nombre y la vuelves a abrir cuando quieras.
+  **↶ Deshacer** (Ctrl+Z) recupera el último cambio, **Quitar al terminar** saca cada canción
+  cuando acaba y la tecla **J** abre **Saltar a…** para encontrar cualquier canción o radio.
+- **Podcasts**: búscalos por nombre (directorio de Apple Podcasts) o síguelos con su enlace RSS;
+  episodios nuevos al abrir la pestaña, cada episodio recuerda dónde ibas y se marca al terminarlo.
+- **Letras y reloj grande**: ventana **LETRA** (tecla **K**) con la letra guardada en la canción
+  (MP3, FLAC, OGG, OPUS) o en un archivo `.lrc`/`.txt` junto a ella; si tiene tiempos, la línea
+  actual se resalta. Ventana **RELOJ** (tecla **G**) con tiempo transcurrido, restante u hora.
+- **Forma de onda y marcadores**: la barra de posición dibuja la onda de la canción; **M** pone un
+  marcador y **,** / **.** saltan entre ellos. Al reabrir la app sigue donde ibas.
+- **ReplayGain**: usa el ajuste de volumen guardado en tus archivos (por canción o por álbum).
+- **Temporizador para apagar** (**APAGAR** en la ventana FX): en 15 minutos a 2 horas, con el
+  volumen bajando al final, o al terminar la canción.
 - **Historial**: la biblioteca se puede ordenar por **Más escuchadas** e **Historial** (una canción
   cuenta como escuchada al pasar la mitad o 30 segundos).
 - **Información** de lo que suena (clic en el título o tecla **I**): carátula, álbum, calidad,
   archivo, cuántas veces la escuchaste y cuándo.
 - **Favoritas** (★) y búsqueda sin tildes en la biblioteca.
 - **Controles del sistema**: teclas multimedia, pantalla de bloqueo y notificación en Android,
-  auriculares Bluetooth; se pausa al desconectar los audífonos (APK).
+  auriculares Bluetooth; se pausa al desconectar los audífonos (APK). En la app de escritorio, las
+  teclas multimedia y **Ctrl+Alt+flechas/Espacio** funcionan aunque la app esté minimizada.
 - **Pieles**: Clásica, Plata, Cobalto, Turquesa y Grafito (en **Ajustes → Piel**), con color de
   pantalla a elección (verde, ámbar, cian, rosa). Todas son originales, dibujadas con CSS.
 - **Atajos de teclado** (Z X C V B, L, I, F, H, espacio, flechas) y

@@ -1,6 +1,10 @@
 import "./styles.css";
 import { helpFirstRun, showHelp } from "./ui/help";
 import { mountVideo } from "./ui/videoWindow";
+import { mountLyrics } from "./ui/lyricsWindow";
+import { mountWave } from "./ui/waveBar";
+import { mountSleep } from "./ui/sleepTimer";
+import { openJump } from "./ui/jump";
 import { openBigVis } from "./ui/bigVis";
 import { showInfo } from "./ui/infoDialog";
 import { isDesktop } from "./lib/desktop";
@@ -36,6 +40,7 @@ const TAB_TITLES: Record<string, string> = {
   musica: "MI MÚSICA",
   radios: "MIS RADIOS",
   buscar: "BUSCAR RADIOS",
+  podcasts: "PODCASTS",
   ajustes: "AJUSTES",
 };
 let renderSettings = () => {};
@@ -59,6 +64,9 @@ applyTheme();
 mountEq(p);
 mountFx(p);
 mountVideo(p);
+mountLyrics(p);
+mountWave(p);
+mountSleep(p);
 $("#btn-help").onclick = () => showHelp();
 helpFirstRun(toast);
 views = mountViews(p);
@@ -82,8 +90,14 @@ p.library
 
 // ---------------- Teclado ----------------
 document.addEventListener("keydown", (e) => {
-  if (e.ctrlKey || e.metaKey || e.altKey) return;
   const t = e.target as HTMLElement;
+  // Ctrl+Z (Cmd+Z en Mac): deshacer el último cambio de la lista.
+  if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "z" && !t.closest("input, select, textarea, dialog, .dlg-back")) {
+    e.preventDefault();
+    p.undoPlaylist();
+    return;
+  }
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (t.closest("input, select, textarea, dialog, .dlg-back") && !(t instanceof HTMLInputElement && t.type === "range")) return;
   const k = e.key.toLowerCase();
   const map: Record<string, () => void> = {
@@ -96,6 +110,12 @@ document.addEventListener("keydown", (e) => {
     i: () => showInfo(p),
     f: () => openBigVis(p),
     h: () => showHelp(),
+    k: () => p.set("showLyrics", !p.settings.showLyrics),
+    m: () => p.addMark(),
+    j: () => openJump(p),
+    ",": () => p.jumpMark(-1),
+    ".": () => p.jumpMark(1),
+    g: () => p.set("showClock", !p.settings.showClock),
     f1: () => showHelp(),
     " ": () => p.toggle(),
     s: () => p.set("shuffle", !p.settings.shuffle),

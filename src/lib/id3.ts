@@ -24,6 +24,13 @@ export interface AudioMeta {
   channels?: number;
   vbr?: boolean;
   cover?: Cover;
+  /** Letra guardada en el archivo (sin tiempos, o en formato LRC). */
+  lyrics?: string;
+  /** Letra con tiempos (cuadro SYLT): segundos y texto. */
+  syncedLyrics?: Array<{ time: number; text: string }>;
+  /** ReplayGain en dB (por canción y por álbum), si el archivo lo trae. */
+  rgTrack?: number;
+  rgAlbum?: number;
 }
 
 const MAX_TAG_READ = 512 * 1024; // para listar: suficiente para los cuadros de texto
@@ -196,6 +203,25 @@ export function parseId3v2(bytes: Uint8Array, opts: { cover?: boolean } = {}): A
       if (opts.cover && !meta.cover) meta.cover = parsePicture(id, data);
       continue;
     }
+    if ((id === "USLT" || id === "ULT") && data.length > 4) {
+      const text = parseUslt(data);
+      if (text && !meta.lyrics) meta.lyrics = text;
+      continue;
+    }
+    if ((id === "SYLT" || id === "SLT") && data.length > 6 && !meta.syncedLyrics) {
+      const lines = parseSylt(data);
+      if (lines.length) meta.syncedLyrics = lines;
+      continue;
+    }
+    if ((id === "TXXX" || id === "TXX") && data.length > 2) {
+      const enc = data[0];
+      const z = findNull(data, 1, enc);
+      const desc = decodeRaw(enc, data.subarray(1, z)).trim().toUpperCase();
+      const value = decodeRaw(enc, data.subarray(z + (enc === 1 || enc === 2 ? 2 : 1)));
+      if (desc === "REPLAYGAIN_TRACK_GAIN") meta.rgTrack = parseGain(value) ?? meta.rgTrack;
+      if (desc === "REPLAYGAIN_ALBUM_GAIN") meta.rgAlbum = parseGain(value) ?? meta.rgAlbum;
+      continue;
+    }
     const key = FRAME_MAP[id];
     if (!key || data.length < 2) continue;
     const text = decodeText(data[0], data.subarray(1));
@@ -213,6 +239,53 @@ export function parseId3v2(bytes: Uint8Array, opts: { cover?: boolean } = {}): A
   }
   if (!meta.artist && albumArtist) meta.artist = albumArtist;
   return meta;
+}
+
+/** Texto tal cual (para letras: conserva saltos de línea). */
+function decodeRaw(enc: number, b: Uint8Array): string {
+  let s: string;
+  if (enc === 1) {
+    if (b.length >= 2 && b[0] === 0xfe && b[1] === 0xff) s = utf16be.decode(b.subarray(2));
+    else if (b.length >= 2 && b[0] === 0xff && b[1] === 0xfe) s = utf16le.decode(b.subarray(2));
+    else s = utf16le.decode(b);
+  } else if (enc === 2) s = utf16be.decode(b);
+  else if (enc === 3) s = utf8.decode(b);
+  else s = latin1.decode(b);
+  return s.replace(/\uFEFF/g, "").replace(/\0+$/, "");
+}
+
+/** "-6.48 dB" → -6.48. */
+export function parseGain(v: string): number | undefined {
+  const n = parseFloat(v.replace(",", ".").replace(/db/i, "").trim());
+  return Number.isFinite(n) && Math.abs(n) < 60 ? n : undefined;
+}
+
+/** USLT: codificación, idioma (3), descripción terminada en nulo, letra. */
+function parseUslt(d: Uint8Array): string {
+  const enc = d[0];
+  const z = findNull(d, 4, enc);
+  const text = decodeRaw(enc, d.subarray(z + (enc === 1 || enc === 2 ? 2 : 1)));
+  return text.replace(/\r\n?/g, "\n").trim();
+}
+
+/** SYLT: codificación, idioma, formato de tiempo (2 = milisegundos), tipo, descripción, luego texto + tiempo. */
+function parseSylt(d: Uint8Array): Array<{ time: number; text: string }> {
+  const enc = d[0];
+  const fmt = d[4];
+  if (fmt !== 2) return []; // solo tiempos en milisegundos (los de cuadros MPEG casi no se usan)
+  const step = enc === 1 || enc === 2 ? 2 : 1;
+  let p = findNull(d, 6, enc) + step;
+  const out: Array<{ time: number; text: string }> = [];
+  while (p < d.length) {
+    const z = findNull(d, p, enc);
+    if (z + step + 4 > d.length) break;
+    // En UTF-16 cada texto lleva su propia BOM.
+    const text = decodeRaw(enc, d.subarray(p, z)).replace(/^\n/, "");
+    const ms = u32(d, z + step);
+    out.push({ time: ms / 1000, text: text.trim() });
+    p = z + step + 4;
+  }
+  return out.sort((a, b) => a.time - b.time);
 }
 
 function parsePicture(id: string, d: Uint8Array): Cover | undefined {
