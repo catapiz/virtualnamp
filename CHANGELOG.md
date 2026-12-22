@@ -3,6 +3,11 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); las versiones siguen
 [Versionado Semántico](https://semver.org/lang/es/).
 
+## 2.0.2
+### Cambiado
+- Nuevo ícono de la app (rayo amarillo en un aro sobre fondo oscuro) en Windows, Mac, Linux,
+  Android, la bandeja del sistema y la versión web.
+
 ## 2.0.1
 ### Agregado
 - Piel **Carbón**: metal oscuro, franjas doradas en los títulos, botones grises, pantalla y
