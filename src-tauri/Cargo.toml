@@ -1,6 +1,6 @@
 [package]
 name = "virtualnamp"
-version = "1.7.3"
+version = "1.8.0"
 description = "Reproductor de MP3 y radios por internet"
 edition = "2021"
 publish = false
@@ -17,8 +17,11 @@ tauri = { version = "2", features = ["tray-icon", "image-png"] }
 tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
 tiny_http = "0.12"
-ureq = "3"
+# HTTPS con "ring": compila igual en Windows, Mac y Linux sin herramientas extra.
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12", "logging"] }
 getrandom = "0.3"
+dunce = "1"
 
 [profile.release]
 codegen-units = 1

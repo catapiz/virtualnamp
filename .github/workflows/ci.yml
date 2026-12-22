@@ -1,6 +1,7 @@
 name: VirtualNamp
 
-# Pruebas, versión web y APK de Android del reproductor.
+# Pruebas, versión web, APK de Android y apps de escritorio (Windows, Mac y Linux).
+# Controles de calidad: tipos, pruebas, auditoría de dependencias (npm y RustSec) y licencias.
 on:
   push:
   pull_request:
@@ -17,6 +18,9 @@ jobs:
           node-version-file: .node-version
           cache: npm
       - run: npm ci
+      - name: Auditoría de dependencias de npm
+        # Falla con vulnerabilidades altas o críticas, también en las herramientas de desarrollo.
+        run: npm audit --audit-level=high
       - name: Tipos y pruebas
         run: npm run check
       - name: Compilar
@@ -87,6 +91,13 @@ jobs:
             args: --target universal-apple-darwin --bundles app,dmg
             files: src-tauri/target/universal-apple-darwin/release/bundle/dmg/*.dmg
             artifact: virtualnamp-mac
+          - name: Windows
+            os: windows-latest
+            args: --bundles nsis,msi
+            files: |
+              src-tauri/target/release/bundle/nsis/*.exe
+              src-tauri/target/release/bundle/msi/*.msi
+            artifact: virtualnamp-windows
           - name: Linux
             # Ubuntu 22.04: el programa funciona también en distribuciones algo más antiguas.
             os: ubuntu-22.04
@@ -96,6 +107,9 @@ jobs:
               src-tauri/target/release/bundle/appimage/*.AppImage
             artifact: virtualnamp-linux
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
     env:
       MACOSX_DEPLOYMENT_TARGET: "10.15"
     steps:
@@ -124,8 +138,19 @@ jobs:
           key: cargo-${{ matrix.os }}-${{ hashFiles('src-tauri/Cargo.lock') }}
           restore-keys: cargo-${{ matrix.os }}-
       - run: npm ci
-      - name: Pruebas del lado nativo
+      - name: Licencias de terceros (al día y todas aprobadas)
         if: runner.os == 'Linux'
+        run: node scripts/third-party.mjs --check
+      - name: Herramienta de auditoría de Rust
+        if: runner.os == 'Linux'
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-audit
+      - name: Auditoría de dependencias de Rust (RustSec)
+        if: runner.os == 'Linux'
+        working-directory: src-tauri
+        run: cargo audit
+      - name: Pruebas del lado nativo
         working-directory: src-tauri
         run: cargo test --lib --locked
       - name: Compilar

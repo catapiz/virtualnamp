@@ -1,0 +1,89 @@
+# Cambios
+
+Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); las versiones siguen
+[Versionado Semántico](https://semver.org/lang/es/).
+
+## 1.8.0
+### Agregado
+- **App para Windows**: instalador `.exe` (para tu usuario, sin pedir administrador) y `.msi`.
+- **⚙ Ajustes → Acerca de**: aviso de privacidad, licencias de terceros y aviso de proyecto
+  independiente (sin relación con Winamp).
+- Documentos: PRIVACIDAD.md, SECURITY.md, ARCHITECTURE.md, THIRD_PARTY_NOTICES.md y este archivo.
+- Controles automáticos en cada compilación: auditoría de dependencias de npm y de Rust (RustSec),
+  y verificación de licencias de terceros.
+
+### Seguridad
+- La app de escritorio aplica una política de seguridad de contenido (CSP).
+- El servidor local rechaza peticiones dirigidas a otro nombre de equipo (DNS rebinding) y compara
+  la clave en tiempo constante.
+- Dependencia de desarrollo `plist` actualizada a 5.2 (vulnerabilidad alta en versiones
+  anteriores; no iba dentro de la app).
+
+### Cambiado
+- Las radios `https` usan rustls con ring, que compila igual en Windows, Mac y Linux.
+- Las rutas de Windows se muestran sin el prefijo `\\?\`.
+
+## 1.7.3
+### Corregido
+- Mac: MP3 con carátula u otras etiquetas grandes ya pasan por el ecualizador y el visualizador.
+- El botón detener también para el video y lo vuelve al comienzo.
+
+## 1.7.2
+### Corregido
+- Mac: el video ya no se queda congelado.
+- Mac: el visualizador de radio ya no se detiene a los pocos segundos.
+
+## 1.7.1
+### Agregado
+- Mac: videos con ecualizador, efectos y visualizador; radios con visualizador.
+
+## 1.7.0
+### Agregado
+- Ayuda dentro de la app (botón ? o tecla H).
+- Video: mp4, mov, m4v, webm y mkv, con ventana de video y pantalla completa.
+- Más efectos y ambientes listos.
+
+## 1.6.0
+### Agregado
+- Ventana: siempre visible, modo persiana, doble tamaño, ícono en la bandeja/barra de menú.
+- Biblioteca: listas guardadas, historial, más escuchadas, agregadas recientemente, carátula e
+  información.
+- Sonido: transición entre canciones, nivelación de volumen, velocidad, trémolo, mono e
+  intercambio de canales.
+- Visualizador a pantalla completa con efectos propios.
+
+## 1.5.0
+### Cambiado
+- Pantalla con reloj de siete segmentos, letra de píxeles y columna de letras.
+
+## 1.4.1
+### Corregido
+- La barra de volumen recupera su color en Macs con macOS antiguo.
+
+## 1.4.0
+### Agregado
+- Cinco pieles, ventana de efectos e ícono propio en todas las plataformas.
+### Corregido
+- El botón ⏏ abre y reproduce canciones; el reloj ya no se sale del recuadro.
+
+## 1.3.0
+### Cambiado
+- Ventana sin marco del sistema, con controles propios, como una app nativa.
+
+## 1.2.0
+### Corregido
+- Mac: las canciones ya no se aceleran ni se frenan.
+### Cambiado
+- Apariencia clásica de reproductor.
+
+## 1.1.1
+### Corregido
+- Mac: las canciones de la carpeta Música se cargan y suenan; aviso claro si la carpeta está vacía.
+
+## 1.1.0
+### Agregado
+- Apps de escritorio para Mac y Linux.
+
+## 1.0.0
+### Agregado
+- Reproductor de MP3 y radios favoritas, con ecualizador, visualizador y listas; app web y Android.

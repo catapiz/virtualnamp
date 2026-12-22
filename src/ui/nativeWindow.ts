@@ -4,7 +4,7 @@
  * - LISTA reduce la ventana a solo el reproductor (y el ecualizador y los efectos, si se ven).
  * - Modo persiana (doble clic en la barra de título o botón ▴): solo una barra delgada.
  * - Siempre visible y tamaño (normal, 1,5× o doble).
- * - Ícono en la barra de menú (Mac) o bandeja (Linux) con los controles.
+ * - Ícono en la barra de menú (Mac) o bandeja del sistema (Windows y Linux) con los controles.
  */
 import { invoke } from "@tauri-apps/api/core";
 import { LogicalSize } from "@tauri-apps/api/dpi";

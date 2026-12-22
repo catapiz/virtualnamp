@@ -1,4 +1,5 @@
 /** Pestaña de ajustes. */
+import { showLegal } from "./legal";
 import { showHelp } from "./help";
 import { formatBytes } from "../lib/format";
 import { isDesktop } from "../lib/desktop";
@@ -113,7 +114,13 @@ export function mountSettings(p: Player): () => void {
       <fieldset>
         <legend>ACERCA DE</legend>
         <p>VirtualNamp ${esc(__APP_VERSION__)} · ${isNative ? "app de Android" : isDesktop ? "app de escritorio" : "app web"}. Tus datos se guardan solo en este dispositivo. Directorio de radios: radio-browser.info.</p>
-        <button class="btn-t primary" data-do="help">? Ver la ayuda y los trucos</button>
+        <p class="muted">VirtualNamp es un proyecto independiente: no está afiliado ni respaldado por Winamp ni por sus dueños. Las marcas mencionadas pertenecen a sus titulares. No incluye gráficos, sonidos ni código de otros reproductores.</p>
+        <p class="muted">Reproduce tus propios archivos y emisoras públicas. Respeta los derechos de autor de lo que escuchas: la app no graba ni descarga radios.</p>
+        <div class="row-btns">
+          <button class="btn-t primary" data-do="help">? Ver la ayuda y los trucos</button>
+          <button class="btn-t" data-do="privacy">Privacidad</button>
+          <button class="btn-t" data-do="licenses">Licencias de terceros</button>
+        </div>
       </fieldset>`;
 
     if (!isNative) {
@@ -151,6 +158,8 @@ export function mountSettings(p: Player): () => void {
     }
     const d = t.closest<HTMLElement>("[data-do]")?.dataset.do;
     if (d === "help") showHelp();
+    if (d === "privacy") void showLegal("privacidad");
+    if (d === "licenses") void showLegal("licencias");
     if (d === "export") download(`respaldo-virtualnamp-${new Date().toISOString().slice(0, 10)}.json`, p.exportBackup());
     if (d === "import") {
       const [f] = await pickFiles($<HTMLInputElement>("#file-import"));

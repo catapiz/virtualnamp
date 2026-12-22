@@ -125,7 +125,7 @@ const SECTIONS: Section[] = [
       <li><b>Modo persiana:</b> doble clic en la barra del reproductor o <b>▴</b>: queda una barra delgada con título, controles y tiempo.</li>
       <li><b>LISTA</b> oculta la biblioteca y deja solo el reproductor; con <b>EQ</b> también ocultas el ecualizador.</li>
       <li><b>A</b>: siempre visible encima de las demás ventanas. <b>D</b>: tamaño doble (en <b>⚙ Ajustes → Ventana</b> también hay 1,5×).</li>
-      <li>El <b>ícono de la barra de menú</b> (Mac) o de la bandeja (Linux) tiene reproducir/pausa, anterior, siguiente y detener sin abrir la ventana.</li>
+      <li>El <b>ícono de la barra de menú</b> (Mac) o de la bandeja del sistema (Windows y Linux) tiene reproducir/pausa, anterior, siguiente y detener sin abrir la ventana.</li>
     </ul>`,
   },
   {

@@ -1,7 +1,7 @@
 {
   "name": "virtualnamp",
   "private": true,
-  "version": "1.7.3",
+  "version": "1.8.0",
   "type": "module",
   "description": "Reproductor de música y radios por internet (web, PWA y Android)",
   "scripts": {
@@ -14,7 +14,8 @@
     "android:sync": "vite build && cap sync android",
     "android:open": "cap open android",
     "desktop:dev": "tauri dev",
-    "desktop:build": "tauri build"
+    "desktop:build": "tauri build",
+    "licenses": "node scripts/third-party.mjs"
   },
   "engines": {
     "node": ">=22"
@@ -32,5 +33,9 @@
     "typescript": "~5.8.2",
     "vite": "^7.3.8",
     "vitest": "^5.1.2"
+  },
+  "license": "UNLICENSED",
+  "overrides": {
+    "plist": "^5.1.0"
   }
 }

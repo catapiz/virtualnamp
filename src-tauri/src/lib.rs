@@ -71,7 +71,7 @@ fn server_info(state: tauri::State<'_, AppState>) -> ServerInfo {
     ServerInfo { port: state.port, token: state.token.clone() }
 }
 
-/// Carpeta "Música" del usuario (~/Music en Mac, XDG_MUSIC_DIR en Linux), si existe.
+/// Carpeta "Música" del usuario (~/Music en Mac, XDG_MUSIC_DIR en Linux, Música en Windows), si existe.
 #[tauri::command]
 fn music_dir(app: tauri::AppHandle) -> Option<String> {
     let dir = app.path().audio_dir().ok()?;
@@ -83,7 +83,7 @@ fn music_dir(app: tauri::AppHandle) -> Option<String> {
 fn allow_roots(paths: Vec<String>, state: tauri::State<'_, AppState>) {
     let mut roots = state.roots.lock().unwrap();
     for p in paths {
-        if let Ok(c) = Path::new(&p).canonicalize() {
+        if let Ok(c) = canonical(Path::new(&p)) {
             roots.insert(c);
         }
     }
@@ -95,7 +95,7 @@ fn stat_files(paths: Vec<String>, state: tauri::State<'_, AppState>) -> Vec<Pick
     let mut roots = state.roots.lock().unwrap();
     let mut out = Vec::new();
     for p in paths {
-        let Ok(c) = Path::new(&p).canonicalize() else { continue };
+        let Ok(c) = canonical(Path::new(&p)) else { continue };
         let Ok(meta) = c.metadata() else { continue };
         if !meta.is_file() || !is_audio(&c) {
             continue;
@@ -104,6 +104,12 @@ fn stat_files(paths: Vec<String>, state: tauri::State<'_, AppState>) -> Vec<Pick
         out.push(PickedFile { path: c.to_string_lossy().into_owned(), size: meta.len(), mtime: mtime_ms(&meta) });
     }
     out
+}
+
+/// Ruta real y absoluta. En Windows sin el prefijo `\\?\` que agrega el sistema, para que se
+/// compare y se muestre igual que la que eligió la persona.
+fn canonical(p: &Path) -> std::io::Result<PathBuf> {
+    dunce::canonicalize(p)
 }
 
 fn mtime_ms(meta: &std::fs::Metadata) -> u64 {
@@ -117,8 +123,7 @@ fn mtime_ms(meta: &std::fs::Metadata) -> u64 {
 /// Lista los archivos de audio de una carpeta (y subcarpetas) y la autoriza.
 #[tauri::command]
 async fn scan_dir(path: String, state: tauri::State<'_, AppState>) -> Result<Vec<FileEntry>, String> {
-    let root = Path::new(&path)
-        .canonicalize()
+    let root = canonical(Path::new(&path))
         .map_err(|_| format!("No se encontró la carpeta «{path}»"))?;
     if !root.is_dir() {
         return Err(format!("«{path}» no es una carpeta"));
@@ -127,7 +132,8 @@ async fn scan_dir(path: String, state: tauri::State<'_, AppState>) -> Result<Vec
         return Err(if e.kind() == std::io::ErrorKind::PermissionDenied {
             format!(
                 "El sistema no deja leer «{path}». En Mac: Ajustes del Sistema → Privacidad y seguridad → \
-                 Archivos y carpetas (o Acceso total al disco) → activa VirtualNamp"
+                 Archivos y carpetas (o Acceso total al disco) → activa VirtualNamp. En Windows: \
+                 Configuración → Privacidad y seguridad → Seguridad de Windows → Acceso controlado a carpetas"
             )
         } else {
             format!("No se pudo leer «{path}»: {e}")
@@ -230,6 +236,11 @@ fn bind() -> std::io::Result<Server> {
 fn start_server(app: AppHandle, roots: Roots, token: String) -> std::io::Result<u16> {
     let server = bind()?;
     let port = server.server_addr().to_ip().map(|a| a.port()).unwrap_or(0);
+    // Proveedor de cifrado para las radios https (se instala una sola vez). Se usa "ring" porque
+    // compila en Windows sin herramientas extra; le faltan los algoritmos post-cuánticos, que no
+    // hacen falta para escuchar radios.
+    #[allow(deprecated)]
+    let _ = rustls::crypto::ring::default_provider().install_default();
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .timeout_connect(Some(Duration::from_secs(10)))
         .timeout_per_read(Some(Duration::from_secs(30)))
@@ -244,13 +255,32 @@ fn start_server(app: AppHandle, roots: Roots, token: String) -> std::io::Result<
             let token = token.clone();
             let agent = agent.clone();
             let app = app.clone();
-            std::thread::spawn(move || handle(req, &app, &roots, &token, &agent));
+            std::thread::spawn(move || handle(req, &app, &roots, &token, &agent, port));
         }
     });
     Ok(port)
 }
 
-fn handle(req: Request, app: &AppHandle, roots: &Roots, token: &str, agent: &ureq::Agent) {
+/// Solo se atienden peticiones dirigidas a este equipo por su nombre local. Así una página de
+/// internet que haga apuntar su propio dominio a 127.0.0.1 ("DNS rebinding") no puede usar el
+/// servidor aunque llegue a él.
+fn host_ok(host: Option<&str>, port: u16) -> bool {
+    let Some(h) = host else { return false };
+    let h = h.trim().to_ascii_lowercase();
+    ["127.0.0.1", "localhost", "[::1]"].iter().any(|n| h == *n || h == format!("{n}:{port}"))
+}
+
+/// Compara la clave sin delatar por el tiempo cuántos caracteres coinciden.
+fn same_token(a: &str, b: &str) -> bool {
+    a.len() == b.len() && a.bytes().zip(b.bytes()).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
+}
+
+fn handle(req: Request, app: &AppHandle, roots: &Roots, token: &str, agent: &ureq::Agent, port: u16) {
+    let host = req.headers().iter().find(|h| h.field.equiv("Host")).map(|h| h.value.as_str().to_string());
+    if !host_ok(host.as_deref(), port) {
+        let _ = req.respond(text(421, "Petición no dirigida a este equipo"));
+        return;
+    }
     if *req.method() == Method::Options {
         let mut r = text(204, "");
         r.add_header(header("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS"));
@@ -269,7 +299,7 @@ fn handle(req: Request, app: &AppHandle, roots: &Roots, token: &str, agent: &ure
         let _ = req.respond(serve_asset(app, path));
         return;
     }
-    if q("t").as_deref() != Some(token) {
+    if !q("t").is_some_and(|t| same_token(&t, token)) {
         let _ = req.respond(text(403, "Sin permiso"));
         return;
     }
@@ -287,12 +317,24 @@ fn serve_asset(app: &AppHandle, path: &str) -> Response<Body> {
     r.add_header(header("Content-Type", &mime));
     r.add_header(header("Cache-Control", "no-cache"));
     r.add_header(header("X-Content-Type-Options", "nosniff"));
+    if mime.starts_with("text/html") {
+        r.add_header(header("Content-Security-Policy", DESKTOP_CSP));
+        r.add_header(header("Referrer-Policy", "no-referrer"));
+    }
     r
 }
 
+/// Qué puede cargar la interfaz: solo su propio código; imágenes, audio y video de cualquier
+/// emisora; conexiones al directorio de radios y al puente con la app (`ipc:` en Mac y Linux,
+/// `http://ipc.localhost` en Windows). Nada de complementos ni de marcos de otros sitios.
+const DESKTOP_CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; \
+    img-src 'self' data: blob: https: http:; media-src 'self' data: blob: https: http:; font-src 'self'; \
+    connect-src 'self' ipc: http://ipc.localhost https: http:; worker-src 'self'; manifest-src 'self'; \
+    object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'";
+
 fn serve_file(req: &Request, p: Option<String>, roots: &Roots) -> Response<Body> {
     let Some(p) = p else { return text(400, "Falta la ruta") };
-    let Ok(path) = Path::new(&p).canonicalize() else { return text(404, "No se encontró el archivo") };
+    let Ok(path) = canonical(Path::new(&p)) else { return text(404, "No se encontró el archivo") };
     let allowed = is_audio(&path) && roots.lock().unwrap().iter().any(|r| path.starts_with(r));
     if !allowed {
         return text(403, "Archivo fuera de tus carpetas de música");
@@ -488,7 +530,62 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    use super::parse_range;
+    use super::{canonical, host_ok, is_audio, mime_for, parse_range, same_token};
+    use std::path::Path;
+
+    #[test]
+    fn audio_and_video_types() {
+        assert!(is_audio(Path::new("Canción.MP3")));
+        assert!(is_audio(Path::new("clip.mov")));
+        assert!(!is_audio(Path::new("notas.txt")));
+        assert!(!is_audio(Path::new("sin_extension")));
+        assert_eq!(mime_for(Path::new("a.mp4")), "video/mp4");
+        assert_eq!(mime_for(Path::new("a.FLAC")), "audio/flac");
+    }
+
+    /// Una carpeta autorizada cubre sus archivos, también por rutas con "..", pero no los de al lado.
+    #[test]
+    fn allowed_roots() {
+        let base = std::env::temp_dir().join(format!("virtualnamp-test-{}", std::process::id()));
+        let music = base.join("Música");
+        let other = base.join("Otra");
+        std::fs::create_dir_all(music.join("Disco")).unwrap();
+        std::fs::create_dir_all(&other).unwrap();
+        std::fs::write(music.join("Disco").join("a.mp3"), b"x").unwrap();
+        std::fs::write(other.join("b.mp3"), b"x").unwrap();
+        let root = canonical(&music).unwrap();
+        let inside = canonical(&music.join("Disco").join("a.mp3")).unwrap();
+        let sneaky = canonical(&music.join("..").join("Otra").join("b.mp3")).unwrap();
+        assert!(inside.starts_with(&root));
+        assert!(!sneaky.starts_with(&root));
+        // Sin el prefijo \\?\ de Windows: se muestra y compara como la ruta normal.
+        assert!(!root.to_string_lossy().starts_with(r"\\?\"));
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    /// Conecta por https con el cifrado de "ring" (necesita internet: `cargo test -- --ignored`).
+    #[test]
+    #[ignore]
+    fn https_with_ring() {
+        #[allow(deprecated)]
+        let _ = rustls::crypto::ring::default_provider().install_default();
+        // Con un proxy que reemplaza los certificados (SSL_CERT_FILE), se confía en los suyos;
+        // si no, en los certificados raíz incluidos, igual que la app.
+        let mut cfg = ureq::Agent::config_builder().http_status_as_error(false);
+        if let Some(pem) = std::env::var("SSL_CERT_FILE").ok().and_then(|f| std::fs::read(f).ok()) {
+            let certs: Vec<_> = ureq::tls::parse_pem(&pem)
+                .filter_map(|i| match i {
+                    Ok(ureq::tls::PemItem::Certificate(c)) => Some(c.to_owned()),
+                    _ => None,
+                })
+                .collect();
+            let tls = ureq::tls::TlsConfig::builder().root_certs(ureq::tls::RootCerts::new_with_certs(&certs)).build();
+            cfg = cfg.tls_config(tls);
+        }
+        let agent: ureq::Agent = cfg.build().into();
+        let res = agent.get("https://pypi.org/simple/").call().expect("conexión https");
+        assert!(res.status().as_u16() < 500);
+    }
 
     #[test]
     fn ranges() {
@@ -499,5 +596,18 @@ mod tests {
         assert_eq!(parse_range("bytes=100-", 100), Some(Err(())));
         assert_eq!(parse_range("bytes=0-1,5-6", 100), None);
         assert_eq!(parse_range("items=0-1", 100), None);
+    }
+
+    #[test]
+    fn local_server_guards() {
+        assert!(host_ok(Some("127.0.0.1:47913"), 47913));
+        assert!(host_ok(Some("localhost:47913"), 47913));
+        assert!(host_ok(Some("127.0.0.1"), 47913));
+        assert!(!host_ok(Some("evil.example:47913"), 47913));
+        assert!(!host_ok(Some("127.0.0.1:8080"), 47913));
+        assert!(!host_ok(None, 47913));
+        assert!(same_token("abc123", "abc123"));
+        assert!(!same_token("abc123", "abc124"));
+        assert!(!same_token("abc", "abc123"));
     }
 }

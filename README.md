@@ -3,7 +3,7 @@
 Reproductor de **tus MP3** y de **tus radios favoritas** con el estilo de los reproductores de
 escritorio clásicos: pantalla LCD con tiempo y título en marquesina, analizador de espectro,
 ecualizador gráfico de 10 bandas y lista de reproducción. Funciona como **programa de escritorio
-para Mac y Linux**, en el **navegador** del PC (app web instalable) y en **Android** (app web
+para Windows, Mac y Linux**, en el **navegador** del PC (app web instalable) y en **Android** (app web
 instalable o APK).
 
 ![VirtualNamp en el escritorio](docs/escritorio.png)
@@ -61,7 +61,7 @@ instalable o APK).
   otro equipo.
 - Funciona **sin conexión** para tu música local. Todo se guarda solo en tu dispositivo.
 
-## App de escritorio (Mac y Linux)
+## App de escritorio (Windows, Mac y Linux)
 
 Es un programa normal: no necesita navegador, Node.js ni terminal. Pesa unos 3 MB en Linux y usa el
 motor web del propio sistema, así que funciona también en **Mac antiguos (macOS 10.15 Catalina o
@@ -72,8 +72,24 @@ sección *Artifacts*:
 
 | Archivo | Para |
 |---------|------|
+| **virtualnamp-windows** | Windows 10 u 11 (zip con el instalador `.exe` y el `.msi`) |
 | **virtualnamp-mac** | Mac (zip con `VirtualNamp_x.y.z_universal.dmg`) |
 | **virtualnamp-linux** | Linux (zip con el `.deb` y el `.AppImage`) |
+
+### Windows
+
+1. Descomprime el zip y abre **`VirtualNamp_x.y.z_x64-setup.exe`** (el `.msi` es para instalar en
+   varios equipos o con las herramientas de una empresa; cualquiera de los dos sirve).
+2. Como el instalador no está firmado con un certificado de pago, Windows puede mostrar
+   **"Windows protegió su PC"** (SmartScreen): pulsa **Más información → Ejecutar de todas formas**.
+3. Se instala solo para tu usuario (no pide contraseña de administrador) y queda en el menú Inicio.
+   Si al equipo le falta el motor web de Windows (WebView2, viene con Windows 10 actualizado y 11),
+   el instalador lo descarga.
+4. La carpeta **Música** se conecta sola. Si tienes activado el *Acceso controlado a carpetas* de
+   Seguridad de Windows y no aparecen tus canciones, permite VirtualNamp en **Configuración →
+   Privacidad y seguridad → Seguridad de Windows → Protección contra virus y amenazas → Protección
+   contra ransomware**.
+5. Para desinstalarla: **Configuración → Aplicaciones → VirtualNamp → Desinstalar**.
 
 ### Mac
 
@@ -109,7 +125,7 @@ sección *Artifacts*:
   a una barra delgada con título, controles y tiempo.
 - **Siempre visible** (letra **A** de la pantalla, o **Ajustes → Ventana**): queda encima de las
   demás ventanas. **Tamaño doble** (letra **D**) o grande (1,5×) para pantallas de alta resolución.
-- **Ícono en la barra de menú** (Mac) o en la bandeja del sistema (Linux) con reproducir/pausa,
+- **Ícono en la barra de menú** (Mac) o en la bandeja del sistema (Windows y Linux) con reproducir/pausa,
   anterior, siguiente, detener y la canción que suena. En Linux necesita la biblioteca
   *appindicator* (el `.deb` la instala; en GNOME hace falta la extensión *AppIndicator*).
 - La carpeta **Música** se conecta sola la primera vez; con **Conectar otra carpeta** agregas más
@@ -117,7 +133,7 @@ sección *Artifacts*:
 - **Agregar canciones** abre el selector del sistema para elegir archivos sueltos (MP3, WAV, M4A,
   FLAC, OGG); se reproducen desde donde están, sin copiarlos.
 - **Todas las emisoras suenan**, también las que solo transmiten por `http://`. En Linux el
-  ecualizador y el visualizador funcionan con todas; en Mac las radios suenan sin ecualizador
+  ecualizador y el visualizador funcionan con todas (en Windows también); en Mac las radios suenan sin ecualizador
   (ver abajo).
 - **En Mac las canciones suenan a velocidad exacta:** el motor web de macOS acelera y frena el
   audio que pasa por el ecualizador, así que la app decodifica cada canción completa antes de
@@ -208,6 +224,7 @@ npm run dev        # http://localhost:5173
 | `build` | Tipos + versión web en `dist/` |
 | `test` | Pruebas (lector de MP3, orden de reproducción, radios, directorio) |
 | `check` | Tipos + pruebas (lo mismo que CI) |
+| `licenses` | Regenera la lista de licencias de terceros (después de cambiar dependencias) |
 | `android:sync` | Compila y copia la web al proyecto Android |
 | `android:open` | Abre el proyecto en Android Studio |
 | `desktop:dev` | App de escritorio en modo desarrollo |
@@ -241,6 +258,10 @@ src/lib/sequencer.ts       Aleatorio y repetición
 src/lib/mediaSession.ts    Pantalla de bloqueo / notificación / teclas multimedia
 src/ui/*                   Ventanas, listas virtuales, visualizador (también a pantalla completa), ajustes
 src/lib/desktop.ts         Puente con la app de escritorio
+src/lib/frames.ts          Cuadros MP3/AAC (visualizador de radios en Mac, MP3 sin etiquetas)
+src/lib/markdown.ts        Muestra los documentos legales dentro de la app
+src/ui/legal.ts            Privacidad y licencias en Ajustes → Acerca de
+scripts/third-party.mjs    Genera y verifica THIRD_PARTY_NOTICES.md
 public/sw.js               Funcionamiento sin conexión
 src-tauri/                 App de escritorio (Tauri, Rust)
   src/lib.rs                 Lee las carpetas de música y sirve canciones y radios por 127.0.0.1
@@ -268,3 +289,21 @@ android/                   Proyecto Android (Capacitor)
   `public/fonts/`): [DSEG7](https://www.keshikan.net/fonts-e.html) para el reloj,
   [Silkscreen](https://fonts.google.com/specimen/Silkscreen) para el título y los datos, y
   [VT323](https://fonts.google.com/specimen/VT323).
+
+## Documentación, privacidad y licencias
+
+| Documento | Contenido |
+|-----------|-----------|
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Capas, módulos, flujo de datos, decisiones técnicas y reglas para cambios |
+| [SECURITY.md](SECURITY.md) | Modelo de amenazas, controles y cómo reportar un problema de seguridad |
+| [PRIVACIDAD.md](PRIVACIDAD.md) | Qué datos usa la app, dónde quedan y a quién se conecta (también en la app) |
+| [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) | Licencias de todo el código y las fuentes de terceros (también en la app) |
+| [CHANGELOG.md](CHANGELOG.md) | Cambios de cada versión |
+
+VirtualNamp es un proyecto independiente: no está afiliado ni respaldado por Winamp ni por sus
+dueños, y no incluye gráficos, sonidos ni código de otros reproductores. Las marcas mencionadas
+pertenecen a sus titulares. La app reproduce los archivos de cada persona y emisoras públicas; no
+graba ni descarga radios.
+
+Todos los componentes de terceros tienen licencias permisivas (MIT, Apache 2.0, BSD, ISC, OFL,
+entre otras); la compilación de GitHub falla si entra uno con una licencia no aprobada.

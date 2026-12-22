@@ -21,7 +21,9 @@
       "deb",
       "appimage",
       "app",
-      "dmg"
+      "dmg",
+      "nsis",
+      "msi"
     ],
     "category": "Music",
     "shortDescription": "Reproductor de MP3 y radios por internet",
@@ -31,7 +33,8 @@
       "icons/128x128.png",
       "icons/128x128@2x.png",
       "icons/icon.icns",
-      "icons/icon.png"
+      "icons/icon.png",
+      "icons/icon.ico"
     ],
     "macOS": {
       "minimumSystemVersion": "10.15",
@@ -43,6 +46,26 @@
           "gstreamer1.0-plugins-good",
           "gstreamer1.0-libav",
           "libayatana-appindicator3-1"
+        ]
+      }
+    },
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper",
+        "silent": true
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": [
+          "Spanish",
+          "English"
+        ],
+        "displayLanguageSelector": false
+      },
+      "wix": {
+        "language": [
+          "es-ES",
+          "en-US"
         ]
       }
     }
