@@ -181,11 +181,15 @@ export function mountMainWindow(p: Player, openMusic: () => void): Visualizer {
   };
   const syncVis = () => {
     vis.analyser = p.engine.analyser;
-    vis.active = p.engine.state === "playing" && p.engine.usingGraph;
+    vis.active = p.engine.state === "playing" && p.engine.canVisualize;
     vis.kick();
   };
   p.engine.on("route", (graph) => {
-    $("#eq-note").hidden = graph || p.engine.compat || !p.info?.live;
+    const note = $("#eq-note");
+    note.hidden = graph || p.engine.compat || !p.info?.live;
+    note.textContent = p.engine.decode
+      ? "En la app de Mac las radios suenan sin ecualizador ni efectos, para que la velocidad sea exacta. El visualizador sí se mueve."
+      : "Esta emisora no permite ecualizar ni ver el espectro (su servidor no lo autoriza). Suena normal.";
     syncVis();
   });
 

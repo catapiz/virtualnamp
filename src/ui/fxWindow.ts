@@ -161,7 +161,7 @@ export function mountFx(p: Player): void {
     const anyOn = Object.values(s).some((v) => v.on);
     toggle.classList.toggle("on", p.settings.showFx || anyOn);
     win.hidden = !p.settings.showFx;
-    const blocked = p.engine.compat ? "Con el modo compatible no hay efectos." : p.info?.live && !p.engine.usingGraph ? "Esta emisora no permite efectos (su servidor no lo autoriza)." : "";
+    const blocked = p.engine.compat ? "Con el modo compatible no hay efectos." : p.info?.live && !p.engine.usingGraph ? (p.engine.decode ? "En la app de Mac las radios suenan sin efectos, para que la velocidad sea exacta." : "Esta emisora no permite efectos (su servidor no lo autoriza).") : "";
     $("#fx-note").textContent = blocked;
   }
   p.on("settings", sync);

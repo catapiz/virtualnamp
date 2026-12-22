@@ -31,7 +31,11 @@ type Events = {
   error: string;
   route: boolean; // true = con Web Audio (ecualizador y visualizador disponibles)
   video: boolean; // true = lo que suena tiene imagen
+  format: { khz: number; channels: number }; // datos del audio decodificado
 };
+
+/** Bytes de radio que se juntan para cada pedazo que analiza el visualizador (modo decode). */
+const SIDE_CHUNK = 24 * 1024;
 
 const RECONNECT_TRIES = 3;
 /** Más allá de esto (mezclas muy largas) no se decodifica entero: ocuparía demasiada memoria. */
@@ -50,7 +54,15 @@ export class AudioEngine extends Emitter<Events> {
   private preamp?: GainNode;
   private filters: BiquadFilterNode[] = [];
   private panner?: StereoPannerNode;
-  analyser?: AnalyserNode;
+  private mainAnalyser?: AnalyserNode;
+  /** Modo decode: analizador aparte para el visualizador de las radios (no suena). */
+  private sideAnalyser?: AnalyserNode;
+  private sideCtl?: AbortController;
+  private sideNext = 0;
+  /** true mientras el visualizador de una radio recibe datos por la vía aparte. */
+  sideActive = false;
+  /** Modo decode: video que se muestra en silencio, sincronizado con el audio decodificado. */
+  private picture?: HTMLVideoElement;
 
   state: EngineState = "stopped";
   live = false;
@@ -129,12 +141,23 @@ export class AudioEngine extends Emitter<Events> {
   }
 
   get element(): HTMLVideoElement {
-    return this.el;
+    return this.picture ?? this.el;
   }
 
   /** true si lo que suena tiene imagen (un video). */
   get hasVideo(): boolean {
-    return !this.buffered && this.el.videoWidth > 0 && !!this.el.getAttribute("src");
+    const v = this.picture ?? (this.buffered ? undefined : this.el);
+    return !!v && v.videoWidth > 0 && !!v.getAttribute("src");
+  }
+
+  /** Analizador para el visualizador. */
+  get analyser(): AnalyserNode | undefined {
+    return this.sideActive ? this.sideAnalyser : this.mainAnalyser;
+  }
+
+  /** true si el visualizador tiene datos reales de lo que suena. */
+  get canVisualize(): boolean {
+    return this.usingGraph || this.sideActive;
   }
 
   private makeEl(cors: boolean): HTMLVideoElement {
@@ -145,7 +168,7 @@ export class AudioEngine extends Emitter<Events> {
     el.playsInline = true;
     el.setAttribute("playsinline", "");
     mediaHolder().append(el);
-    const vid = () => el === this.el && this.emit("video", this.hasVideo);
+    const vid = () => (el === this.el || el === this.picture) && this.emit("video", this.hasVideo);
     el.addEventListener("loadedmetadata", vid);
     el.addEventListener("resize", vid);
     el.addEventListener("emptied", vid);
@@ -233,7 +256,7 @@ export class AudioEngine extends Emitter<Events> {
       this.preamp = preamp;
       this.filters = filters;
       this.panner = panner;
-      this.analyser = analyser;
+      this.mainAnalyser = analyser;
       this.applyEq();
       this.applyBalance();
       fx.apply(this.fx);
@@ -269,16 +292,17 @@ export class AudioEngine extends Emitter<Events> {
       this.corsBlocked.add(this.routeKey(direct));
     }
     const blocked = live && this.corsBlocked.has(this.routeKey(direct));
+    const proxied = src;
     if (blocked) src = direct;
     if (this.decode && !live) {
-      // Los videos no: hay que mostrar la imagen, así que van directo.
-      const small = !video && (!sizeHint || sizeHint <= MAX_DECODE_BYTES) && (!durationHint || durationHint <= MAX_DECODE_SECONDS);
+      // Los videos también: el sonido se decodifica y la imagen se muestra aparte, sincronizada.
+      const small = (!sizeHint || sizeHint <= MAX_DECODE_BYTES) && (!durationHint || durationHint <= MAX_DECODE_SECONDS);
       if (small && !this.compat && this.ensureGraph()) {
         this.src = src;
         this.live = false;
         this.reconnects = 0;
         this.setState("loading");
-        const ok = await this.loadBuffer(src, token);
+        const ok = await this.loadBuffer(src, token, video);
         if (ok || token !== this.token) return ok;
       }
       // Muy larga o no se pudo decodificar: suena directo, sin ecualizador.
@@ -301,6 +325,8 @@ export class AudioEngine extends Emitter<Events> {
     this.el = graph ? this.graphEl : this.plainEl;
     this.emit("route", this.usingGraph);
     const ok = await this.start(this.el, src, token);
+    // Mac: la radio suena directo; el visualizador la lee aparte para mostrar el espectro.
+    if (ok && live && this.decode && !this.compat && this.ensureGraph()) void this.runSide(proxied, token);
     if (ok || token !== this.token) return ok;
     if (live && this.el === this.graphEl) {
       // Probablemente la emisora no permite CORS: se intenta sin Web Audio.
@@ -323,7 +349,7 @@ export class AudioEngine extends Emitter<Events> {
   // Canciones decodificadas (modo `decode`)
   // ---------------------------------------------------------------------------
 
-  private async loadBuffer(src: string, token: number): Promise<boolean> {
+  private async loadBuffer(src: string, token: number, video = false): Promise<boolean> {
     const ctx = this.ctx!;
     try {
       if (this.bufUrl !== src || !this.buf) {
@@ -344,8 +370,17 @@ export class AudioEngine extends Emitter<Events> {
       }
       this.buffered = true;
       this.el = this.graphEl;
+      if (!video) this.clearPicture();
+      else {
+        // La imagen se muestra con el otro elemento, en silencio, siguiendo al audio.
+        const v = this.plainEl;
+        v.src = src;
+        this.silence(v, true);
+        this.picture = v;
+      }
       this.emit("route", true);
       this.emit("duration", this.buf.duration);
+      this.emit("format", { khz: Math.round(this.buf.sampleRate / 1000), channels: this.buf.numberOfChannels });
       this.bufOffset = 0;
       return await this.startBuffer(token);
     } catch (e) {
@@ -379,6 +414,7 @@ export class AudioEngine extends Emitter<Events> {
       this.bufNode = undefined;
       this.bufOffset = this.buf?.duration ?? 0;
       clearInterval(this.bufTimer);
+      this.picture?.pause();
       this.setState("stopped");
       this.emit("time", this.bufOffset);
       this.emit("ended", undefined);
@@ -389,11 +425,156 @@ export class AudioEngine extends Emitter<Events> {
     this.bufOffset = at;
     this.bufStartedAt = ctx.currentTime;
     clearInterval(this.bufTimer);
-    this.bufTimer = window.setInterval(() => this.emit("time", this.currentTime), 250);
+    this.bufTimer = window.setInterval(() => {
+      this.emit("time", this.currentTime);
+      this.syncPicture(false);
+    }, 250);
+    this.syncPicture(true);
     this.reconnects = 0;
     this.setState("playing");
     this.emit("time", at);
     return true;
+  }
+
+  /** La imagen del video no debe sonar: el sonido sale del audio decodificado. */
+  private silence(v: HTMLVideoElement, on: boolean): void {
+    v.muted = on;
+    v.defaultMuted = on;
+    v.volume = on ? 0 : this.volume;
+  }
+
+  /** Mantiene la imagen del video al mismo tiempo que el audio decodificado. */
+  private syncPicture(hard: boolean): void {
+    const v = this.picture;
+    if (!v) return;
+    // Algunos WebKit quitan el silencio al cargar: se vuelve a poner siempre.
+    if (!v.muted || v.volume > 0) this.silence(v, true);
+    if (!this.bufNode) {
+      v.pause();
+      return;
+    }
+    const t = this.currentTime;
+    const diff = (v.currentTime || 0) - t;
+    if (hard || Math.abs(diff) > 0.35) {
+      try {
+        v.currentTime = t;
+      } catch {
+        /* aún sin datos */
+      }
+      v.playbackRate = this.rate;
+    } else {
+      // Pequeñas diferencias: se corrigen acelerando o frenando apenas la imagen.
+      v.playbackRate = this.rate * (1 - Math.max(-0.05, Math.min(0.05, diff * 0.5)));
+    }
+    if (v.paused) v.play().catch(() => {});
+  }
+
+  private clearPicture(): void {
+    const v = this.picture;
+    if (!v) return;
+    this.picture = undefined;
+    v.pause();
+    this.silence(v, false);
+    v.removeAttribute("src");
+    v.load();
+    this.emit("video", false);
+  }
+
+  // ---------------------------------------------------------------------------
+  // Visualizador de radios en Mac (vía aparte, en silencio)
+  // ---------------------------------------------------------------------------
+
+  private async runSide(url: string, token: number): Promise<void> {
+    const ctx = this.ctx!;
+    if (!this.sideAnalyser) {
+      const an = ctx.createAnalyser();
+      an.fftSize = 2048;
+      an.smoothingTimeConstant = 0.72;
+      // Casi en silencio (no en cero: con ganancia cero algunos WebKit dejan de analizar).
+      const mute = ctx.createGain();
+      mute.gain.value = 0.00001;
+      an.connect(mute).connect(ctx.destination);
+      this.sideAnalyser = an;
+    }
+    this.stopSide();
+    const ctl = new AbortController();
+    this.sideCtl = ctl;
+    this.sideNext = 0;
+    try {
+      if (ctx.state !== "running") await ctx.resume().catch(() => {});
+      const res = await fetch(url, { signal: ctl.signal });
+      const reader = res.body?.getReader();
+      if (!res.ok || !reader) return;
+      let pend = new Uint8Array(0);
+      let fails = 0;
+      const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (token !== this.token || ctl.signal.aborted) break;
+        if (value?.length) {
+          const all = new Uint8Array(pend.length + value.length);
+          all.set(pend);
+          all.set(value, pend.length);
+          pend = all;
+        }
+        // Se analiza en pedazos de pocos segundos (el MP3 se vuelve a sincronizar solo en cada corte).
+        while (pend.length >= SIDE_CHUNK || (done && pend.length >= 2048)) {
+          const piece = pend.slice(0, SIDE_CHUNK);
+          pend = pend.slice(piece.length);
+          // No adelantarse demasiado: el visualizador debe ir con lo que se oye.
+          while (this.sideNext - ctx.currentTime > 4 && token === this.token && !ctl.signal.aborted) await wait(300);
+          if (token !== this.token || ctl.signal.aborted) break;
+          try {
+            const buf = await new Promise<AudioBuffer>((resolve, reject) => {
+              const pr = ctx.decodeAudioData(piece.buffer, resolve, reject);
+              pr?.catch?.(reject);
+            });
+            if (token !== this.token || ctl.signal.aborted) break;
+            this.scheduleSide(buf);
+            fails = 0;
+            if (!this.sideActive) {
+              this.sideActive = true;
+              this.emit("route", false);
+            }
+          } catch {
+            // Formatos que no se pueden cortar en pedazos (Ogg, por ejemplo): sin visualizador.
+            if (++fails > 4) break;
+          }
+        }
+        if (done || fails > 4) break;
+      }
+      reader.cancel().catch(() => {});
+    } catch {
+      /* sin visualizador para esta emisora */
+    }
+    // Si la transmisión terminó, el visualizador sigue hasta que acabe lo que ya se programó.
+    const left = this.sideNext - ctx.currentTime;
+    if (this.sideCtl !== ctl) return;
+    if (left > 0 && token === this.token && !ctl.signal.aborted) {
+      setTimeout(() => this.sideCtl === ctl && this.stopSide(), left * 1000);
+    } else this.stopSide();
+  }
+
+  private scheduleSide(buf: AudioBuffer): void {
+    const ctx = this.ctx!;
+    const now = ctx.currentTime;
+    const node = ctx.createBufferSource();
+    node.buffer = buf;
+    node.connect(this.sideAnalyser!);
+    const at = Math.max(this.sideNext, now + 0.05);
+    node.start(at);
+    node.onended = () => node.disconnect();
+    this.sideNext = at + buf.duration;
+  }
+
+  private stopSide(): void {
+    const ctl = this.sideCtl;
+    this.sideCtl = undefined;
+    ctl?.abort();
+    if (this.sideActive) {
+      this.sideActive = false;
+      this.emit("route", this.usingGraph);
+    }
   }
 
   /** Detiene el nodo actual sin disparar "ended". */
@@ -565,6 +746,7 @@ export class AudioEngine extends Emitter<Events> {
     if (this.buffered && (this.state === "playing" || this.state === "loading")) {
       this.bufOffset = this.currentTime;
       this.stopNode();
+      this.picture?.pause();
       this.setState("paused");
       this.emit("time", this.bufOffset);
       return;
@@ -617,6 +799,8 @@ export class AudioEngine extends Emitter<Events> {
 
   private unload(): void {
     this.stopNode();
+    this.stopSide();
+    this.clearPicture();
     this.buffered = false;
     this.bufOffset = 0;
     for (const el of [...this.graphEls, this.plainEl]) {
@@ -632,7 +816,7 @@ export class AudioEngine extends Emitter<Events> {
   setVolume(v: number): void {
     this.volume = Math.max(0, Math.min(1, v));
     for (const el of this.graphEls) el.volume = this.volume;
-    this.plainEl.volume = this.volume;
+    if (this.picture !== this.plainEl) this.plainEl.volume = this.volume;
     if (this.bufGain && this.ctx) this.bufGain.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.02);
   }
 

@@ -44,6 +44,7 @@ const SECTIONS: Section[] = [
       <li>Toca una emisora para escucharla y <b>☆</b> para guardarla en <b>Radios</b>. También puedes agregar una por su dirección (URL) o importar una lista M3U/PLS.</li>
       <li>Si una emisora se corta, la app se reconecta sola hasta tres veces.</li>
       <li>Algunas emisoras no permiten procesar su sonido: suenan, pero sin ecualizador ni efectos (la app te avisa).</li>
+      ${isDesktop && /Mac/i.test(navigator.platform || navigator.userAgent) ? "<li>En la app de Mac las radios suenan sin ecualizador ni efectos, para que la velocidad sea exacta; el visualizador sí se mueve con la música.</li>" : ""}
     </ul>`,
   },
   {
@@ -104,7 +105,7 @@ const SECTIONS: Section[] = [
       <li>Cuando suena un video aparece la ventana <b>VIDEO</b> encima del reproductor. Funcionan el ecualizador, los efectos y la lista como con cualquier canción.</li>
       <li>Clic en el video: pausa o sigue. <b>Doble clic</b> o <b>▣</b>: pantalla completa; ${k("Esc")} para salir.</li>
       <li><b>✕</b> oculta la imagen y sigue sonando (útil para escuchar videoclips como música).</li>
-      ${isDesktop ? "<li>En Mac los videos suenan sin ecualizador ni efectos, para que la velocidad sea exacta.</li>" : ""}
+      ${isDesktop ? "<li>En Mac, los videos de más de 120 MB o de más de 25 minutos suenan sin ecualizador ni efectos.</li>" : ""}
     </ul>`,
   },
   {

@@ -122,7 +122,9 @@ sección *Artifacts*:
 - **En Mac las canciones suenan a velocidad exacta:** el motor web de macOS acelera y frena el
   audio que pasa por el ecualizador, así que la app decodifica cada canción completa antes de
   tocarla (tarda un instante al empezar) y la reproduce con ecualizador y visualizador sin ese
-  problema. Las mezclas de más de 25 minutos y los videos suenan directo, sin ecualizador.
+  problema. Las mezclas de más de 25 minutos (o de más de 120 MB) suenan directo, sin ecualizador.
+  Los videos se tratan igual: el sonido se decodifica y la imagen se muestra sincronizada. Las
+  radios suenan directo, sin ecualizador ni efectos, pero el visualizador las lee aparte y se mueve.
 - Tus datos (biblioteca, radios, ajustes) se guardan en el computador, aparte de los del navegador:
   para pasarlos usa **Ajustes → Respaldo**.
 
