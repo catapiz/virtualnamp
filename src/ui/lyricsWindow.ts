@@ -66,7 +66,7 @@ export function mountLyrics(p: Player): void {
         .join("");
       src.textContent = `${l.synced ? "Con tiempos" : "Sin tiempos"} · ${l.source}`;
       box.scrollTop = 0;
-      follow(p.engine.currentTime);
+      follow(p.position);
     }
   }
 
@@ -98,7 +98,7 @@ export function mountLyrics(p: Player): void {
     tog.classList.toggle("on", p.settings.showLyrics);
     if (!win.hidden) {
       current = -2;
-      follow(p.engine.currentTime);
+      follow(p.position);
     }
   }
   tog.onclick = () => p.set("showLyrics", !p.settings.showLyrics);
@@ -130,8 +130,8 @@ export function mountLyrics(p: Player): void {
 
   function tick(): void {
     if (cwin.hidden) return;
-    const t = p.engine.currentTime;
-    const d = p.engine.duration || p.info?.duration || 0;
+    const t = p.position;
+    const d = p.duration || p.info?.duration || 0;
     const live = !!p.info?.live;
     const has = !!p.current;
     const rem = d > 0 && !live ? Math.max(0, d - t) : NaN;

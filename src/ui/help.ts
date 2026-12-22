@@ -95,6 +95,17 @@ const SECTIONS: Section[] = [
     </ul>`,
   },
   {
+    id: "online",
+    title: "En línea: YouTube, SoundCloud, Spotify y música libre",
+    html: `<ul>
+      <li><b>YouTube:</b> en <b>En línea → YouTube</b> pega el enlace de un video o una lista (también de YouTube Music). Suena en la ventana <b>YOUTUBE</b> con el reproductor oficial, y los botones, el reloj, la barra y el volumen de VirtualNamp lo controlan. Con ＋ lo agregas a la lista, junto a tus canciones. Para <b>buscar por nombre</b> crea tu clave gratuita en <b>⚙ Ajustes → Servicios</b>.</li>
+      <li><b>SoundCloud:</b> pega el enlace de una canción, un disco o una lista; suena con su reproductor oficial.</li>
+      <li>YouTube y SoundCloud no dejan que otra app toque su sonido: con ellos no actúan el ecualizador, los efectos ni el visualizador. Su ventana debe quedar a la vista; en modo persiana se pausan.</li>
+      <li><b>Spotify:</b> controla tu Spotify desde aquí: qué suena, tus listas, tus «Me gusta», buscar, pausa, siguiente, volumen y en qué equipo suena. La música sale por tu app de Spotify (PC, teléfono o parlante). Necesitas <b>Spotify Premium</b> y registrar una vez tu app gratuita en developer.spotify.com; los pasos están en la misma pantalla.</li>
+      <li><b>Música libre:</b> busca en <b>Internet Archive</b> (conciertos autorizados, discos de 78 RPM, radio antigua, audiolibros y música con licencia libre) o en <b>Jamendo</b> (música independiente; necesita una clave gratuita). Suena con el motor de la app: <b>sí</b> funcionan el ecualizador, los efectos y el visualizador.</li>
+    </ul>`,
+  },
+  {
     id: "eq",
     title: "Ecualizador",
     html: `<ul>
@@ -201,6 +212,7 @@ const SECTIONS: Section[] = [
       <li><b>Descubre lo que más escuchas:</b> ordena tu música por <b>Más escuchadas</b>.</li>
       <li><b>Para dormir:</b> pon una lista tranquila, activa <b>APAGAR</b> en 30 minutos y la música se irá apagando sola.</li>
       <li><b>Mezclas y audiolibros largos:</b> pon marcadores con ${k("M")} en tus partes favoritas; la app además recuerda dónde ibas.</li>
+      <li><b>Mezcla todo:</b> arma una lista con tus MP3, radios, videos de YouTube y conciertos de Internet Archive; suenan uno tras otro.</li>
       <li><b>Canta con la letra:</b> guarda el archivo .lrc junto a la canción y abre <b>LETRA</b>; combínalo con el ambiente <b>Karaoke</b>.</li>
       ${isDesktop ? "<li><b>Mientras trabajas:</b> modo persiana + <b>A</b> (siempre visible): queda una barrita encima de todo; o controla la música desde el ícono de la barra de menú.</li>" : ""}
       <li><b>Pasa todo a otro equipo:</b> <b>⚙ Ajustes → Respaldo</b> guarda tus radios, favoritas, listas y ajustes en un archivo.</li>

@@ -41,6 +41,7 @@ const TAB_TITLES: Record<string, string> = {
   radios: "MIS RADIOS",
   buscar: "BUSCAR RADIOS",
   podcasts: "PODCASTS",
+  online: "EN LÍNEA",
   ajustes: "AJUSTES",
 };
 let renderSettings = () => {};
@@ -120,8 +121,8 @@ document.addEventListener("keydown", (e) => {
     " ": () => p.toggle(),
     s: () => p.set("shuffle", !p.settings.shuffle),
     r: () => p.set("repeat", ({ off: "all", all: "one", one: "off" } as const)[p.settings.repeat]),
-    arrowleft: () => p.seek(p.engine.currentTime - 5),
-    arrowright: () => p.seek(p.engine.currentTime + 5),
+    arrowleft: () => p.seek(p.position - 5),
+    arrowright: () => p.seek(p.position + 5),
     arrowup: () => p.set("volume", Math.min(1, p.settings.volume + 0.05)),
     arrowdown: () => p.set("volume", Math.max(0, p.settings.volume - 0.05)),
     "/": () => {

@@ -76,7 +76,7 @@ export function openBigVis(p: Player): void {
   /** Lee el audio; sin audio, inventa una señal tranquila para que siga moviéndose. */
   function sample(now: number): { bass: number; mid: number; high: number; level: number; live: boolean } {
     const a = p.engine.analyser;
-    const live = !!a && p.engine.state === "playing" && p.engine.canVisualize;
+    const live = !!a && p.state === "playing" && p.engine.canVisualize;
     if (live) {
       a!.getByteFrequencyData(freq);
       a!.getByteTimeDomainData(wave);

@@ -30,6 +30,11 @@ export async function initDesktop(): Promise<void> {
   if (isDesktop && !server) server = await invoke<ServerInfo>("server_info");
 }
 
+/** Puerto del servidor local (para la dirección de vuelta de Spotify). */
+export function serverPort(): number | undefined {
+  return server?.port;
+}
+
 function base(path: string): string {
   if (!server) throw new Error("La app de escritorio aún no está lista");
   return `http://127.0.0.1:${server.port}${path}?t=${server.token}`;

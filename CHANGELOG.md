@@ -3,6 +3,24 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); las versiones siguen
 [Versionado Semántico](https://semver.org/lang/es/).
 
+## 2.0.0
+### Agregado
+- Pestaña **En línea**:
+  - **YouTube** (videos, shorts, listas, YouTube Music) y **SoundCloud** con sus reproductores
+    oficiales, controlados por los botones, el reloj, la barra y el volumen de la app; se pueden
+    mezclar en la lista. Búsqueda en YouTube con clave propia.
+  - **Spotify** como control remoto (Spotify Connect) con inicio de sesión OAuth + PKCE.
+  - **Música libre**: Internet Archive (solo colecciones con permiso) y Jamendo.
+- **⚙ Ajustes → Servicios** para las claves de YouTube, Jamendo y Spotify, con guías.
+
+### Seguridad
+- CSP: solo se permiten los iframes de YouTube (modo de privacidad mejorada) y SoundCloud.
+- Las páginas externas se abren en el navegador del sistema y solo si son https.
+- Las claves de servicios no se incluyen en el respaldo.
+
+### Cambiado
+- La lista de reproducción y las listas guardadas aceptan YouTube, SoundCloud y música libre.
+
 ## 1.9.0
 ### Agregado
 - **Podcasts**: pestaña nueva para buscar (directorio de Apple Podcasts) o seguir con enlace RSS,

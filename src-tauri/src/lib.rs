@@ -312,6 +312,20 @@ fn handle(req: Request, app: &AppHandle, roots: &Roots, token: &str, agent: &ure
     };
     let q = |k: &str| url.query_pairs().find(|(n, _)| n == k).map(|(_, v)| v.into_owned());
     let path = url.path();
+    // Vuelta del inicio de sesión de Spotify (desde el navegador, que no conoce la clave del
+    // servidor): solo se pasa el código a la interfaz, que comprueba que lo pidió ella (state).
+    if path == "/spotify-callback" {
+        let payload = SpotifyCallback { code: q("code"), state: q("state"), error: q("error") };
+        let _ = app.emit("spotify-code", payload);
+        if let Some(w) = app.get_webview_window("main") {
+            let _ = w.set_focus();
+        }
+        let mut r = Response::from_string(SPOTIFY_DONE).with_status_code(200);
+        r.add_header(header("Content-Type", "text/html; charset=utf-8"));
+        r.add_header(header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'"));
+        let _ = req.respond(r.boxed());
+        return;
+    }
     if path != "/file" && path != "/radio" {
         let _ = req.respond(serve_asset(app, path));
         return;
@@ -322,6 +336,27 @@ fn handle(req: Request, app: &AppHandle, roots: &Roots, token: &str, agent: &ure
     }
     let resp = if path == "/file" { serve_file(&req, q("p"), roots) } else { serve_radio(&req, q("u"), agent) };
     let _ = req.respond(resp);
+}
+
+#[derive(Clone, serde::Serialize)]
+struct SpotifyCallback {
+    code: Option<String>,
+    state: Option<String>,
+    error: Option<String>,
+}
+
+const SPOTIFY_DONE: &str = "<!doctype html><meta charset=utf-8><title>VirtualNamp</title>\
+<body style=\"font:16px system-ui;background:#1c1c28;color:#00e600;display:grid;place-items:center;height:90vh\">\
+<div style=\"text-align:center\"><h2>Listo</h2><p>Ya puedes cerrar esta pestaña y volver a VirtualNamp.</p></div>";
+
+/// Abre una página en el navegador del sistema (solo https: inicio de sesión de Spotify, guías).
+#[tauri::command]
+fn open_external(url: String) -> Result<(), String> {
+    let u = tauri::Url::parse(&url).map_err(|_| "Dirección inválida".to_string())?;
+    if u.scheme() != "https" {
+        return Err("Solo se abren direcciones https".into());
+    }
+    tauri_plugin_opener::open_url(u.as_str(), None::<&str>).map_err(|e| e.to_string())
 }
 
 /// Archivos de la interfaz (index.html, JS, CSS, iconos), incluidos dentro del programa.
@@ -347,6 +382,7 @@ fn serve_asset(app: &AppHandle, path: &str) -> Response<Body> {
 const DESKTOP_CSP: &str = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; \
     img-src 'self' data: blob: https: http:; media-src 'self' data: blob: https: http:; font-src 'self'; \
     connect-src 'self' ipc: http://ipc.localhost https: http:; worker-src 'self'; manifest-src 'self'; \
+    frame-src https://www.youtube-nocookie.com https://www.youtube.com https://w.soundcloud.com; \
     object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'";
 
 fn serve_file(req: &Request, p: Option<String>, roots: &Roots) -> Response<Body> {
@@ -589,7 +625,7 @@ pub fn run() {
                 .build(),
         )
         .manage(TrayState(Mutex::new(None)))
-        .invoke_handler(tauri::generate_handler![server_info, music_dir, allow_roots, scan_dir, stat_files, tray_now, global_keys])
+        .invoke_handler(tauri::generate_handler![server_info, music_dir, allow_roots, scan_dir, stat_files, tray_now, global_keys, open_external])
         .setup(|app| {
             let roots: Roots = Arc::new(Mutex::new(HashSet::new()));
             let token = random_token();

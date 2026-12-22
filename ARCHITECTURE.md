@@ -66,6 +66,10 @@ diferencias entre plataformas se resuelven en los adaptadores y en banderas (`is
 | `lib/vorbis.ts` | Comentarios de FLAC, OGG y OPUS: letra y ReplayGain | `lyrics.test.ts` |
 | `lib/lyrics.ts` | Letras: LRC con tiempos, texto plano, línea actual | `lyrics.test.ts` |
 | `lib/podcasts.ts` | Feeds RSS, búsqueda en el directorio, suscripciones y episodios escuchados | `podcasts.test.ts` |
+| `lib/net.ts` | Lectura de datos de internet según la plataforma (servidor local, red nativa o directo) | navegador y escritorio |
+| `lib/embeds.ts` | Enlaces de YouTube/SoundCloud, oEmbed, búsqueda de YouTube y control de sus reproductores oficiales por postMessage | `embeds.test.ts`, navegador |
+| `lib/spotify.ts` | Spotify Connect: OAuth con PKCE, estado, controles, equipos, listas y búsqueda | `embeds.test.ts`, navegador y escritorio |
+| `lib/freeMusic.ts` | Internet Archive (colecciones con permiso) y Jamendo | `embeds.test.ts`, navegador |
 | `lib/radios.ts`, `lib/radioBrowser.ts` | Favoritas, M3U/PLS/JSON; directorio con servidores espejo | `logic.test.ts` |
 | `lib/sequencer.ts` | Aleatorio y repetición | `logic.test.ts` |
 | `lib/settings.ts` | Ajustes con valores por defecto y saneados al leer | `logic.test.ts` |
@@ -127,6 +131,18 @@ Cada decisión lleva su motivo y su costo, para poder revisarla si el contexto c
 - **Motivo:** privacidad por diseño (PRIVACIDAD.md) y funcionamiento sin conexión.
 - **Cómo:** `localStorage` para ajustes y listas; IndexedDB para la biblioteca, las carpetas
   autorizadas y los archivos copiados. El respaldo es un archivo JSON que controla la persona.
+
+### 5.7 Servicios en línea con sus reproductores y APIs oficiales
+- **Motivo:** las condiciones de YouTube y SoundCloud prohíben descargar o separar su audio, y
+  Spotify protege el suyo. Extraerlo sería ilegal y frágil.
+- **Cómo:** YouTube y SoundCloud suenan en su iframe oficial (modo de privacidad mejorada en
+  YouTube), visible en la ventana de video; la app los controla por postMessage con la misma
+  interfaz que el motor (`Player.state/position/duration`). Spotify se controla por su Web API
+  (Spotify Connect) con OAuth + PKCE: sin secretos en la app; cada persona usa su propio Client ID.
+  En el escritorio, la vuelta del inicio de sesión llega a `/spotify-callback` del servidor local,
+  que solo reenvía el código; la interfaz lo acepta si coincide el `state` que generó.
+- **Consecuencia:** el ecualizador, los efectos y el visualizador no actúan sobre YouTube,
+  SoundCloud ni Spotify. La música libre (Internet Archive, Jamendo) sí pasa por el motor.
 
 ## 6. Atributos de calidad
 

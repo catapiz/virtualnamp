@@ -207,7 +207,7 @@ export function mountNativeWindow(p: Player): void {
   let lastNow = "";
   const sendNow = () => {
     const i = p.info;
-    const icon = { playing: "▶", paused: "❚❚", loading: "…", stopped: "■", error: "!" }[p.engine.state] ?? "";
+    const icon = { playing: "▶", paused: "❚❚", loading: "…", stopped: "■", error: "!" }[p.state] ?? "";
     const text = i ? `${icon} ${i.artist && !i.live ? `${i.artist} - ` : ""}${i.title}` : "VirtualNamp";
     if (text === lastNow) return;
     lastNow = text;

@@ -234,6 +234,7 @@
             <button role="tab" data-tab="radios">Radios</button>
             <button role="tab" data-tab="buscar">Buscar radios</button>
             <button role="tab" data-tab="podcasts">Podcasts</button>
+            <button role="tab" data-tab="online">En línea</button>
             <button role="tab" data-tab="ajustes" aria-label="Ajustes">⚙</button>
           </nav>
 
@@ -327,6 +328,18 @@
             </form>
             <div class="list scroll" id="pod-list"></div>
             <footer class="panel-foot" id="pod-foot"></footer>
+          </div>
+
+          <!-- En línea: YouTube, SoundCloud, Spotify y música libre -->
+          <div class="tabpanel" data-panel="online" hidden>
+            <div class="seg" id="on-seg" role="tablist" aria-label="Servicio">
+              <button role="tab" data-src="youtube">YouTube</button>
+              <button role="tab" data-src="soundcloud">SoundCloud</button>
+              <button role="tab" data-src="spotify">Spotify</button>
+              <button role="tab" data-src="libre">Música libre</button>
+            </div>
+            <div class="on-body" id="on-body"></div>
+            <footer class="panel-foot" id="on-foot"></footer>
           </div>
 
           <!-- Ajustes -->

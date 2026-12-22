@@ -75,13 +75,20 @@ esté al día y que no entre ninguna licencia no aprobada.
 
 - [rustls](https://github.com/rustls/rustls) 0.23.49
 
-### Apache-2.0 OR MIT (38)
+### Apache-2.0 OR MIT (48)
 
 - [ascii](https://github.com/tomprogrammer/rust-ascii) 1.1.0
 - [async-channel](https://github.com/smol-rs/async-channel) 2.5.0
+- [async-executor](https://github.com/smol-rs/async-executor) 1.14.1
+- [async-io](https://github.com/smol-rs/async-io) 2.7.0
+- [async-lock](https://github.com/smol-rs/async-lock) 3.5.0
+- [async-process](https://github.com/smol-rs/async-process) 2.6.0
+- [async-signal](https://github.com/smol-rs/async-signal) 0.2.15
+- [async-task](https://github.com/smol-rs/async-task) 4.8.0
 - [atomic-waker](https://github.com/smol-rs/atomic-waker) 1.1.2
 - [bit-set](https://github.com/contain-rs/bit-vec) 0.11.1
 - [bit-vec](https://github.com/contain-rs/bit-vec) 0.10.2
+- [blocking](https://github.com/smol-rs/blocking) 1.7.0
 - [concurrent-queue](https://github.com/smol-rs/concurrent-queue) 2.5.0
 - [const-oid](https://github.com/RustCrypto/formats) 0.10.3
 - [ctor](https://github.com/mmastrac/linktime) 1.0.15
@@ -89,6 +96,7 @@ esté al día y que no entre ninguna licencia no aprobada.
 - [event-listener](https://github.com/smol-rs/event-listener) 5.4.2
 - [event-listener-strategy](https://github.com/smol-rs/event-listener-strategy) 0.5.4
 - [fastrand](https://github.com/smol-rs/fastrand) 2.5.0
+- [futures-lite](https://github.com/smol-rs/futures-lite) 2.7.0
 - [global-hotkey](https://github.com/tauri-apps/global-hotkey) 0.8.0
 - [idna_adapter](https://github.com/hsivonen/idna_adapter) 1.2.2
 - [indexmap](https://github.com/bluss/indexmap) 1.9.3
@@ -99,6 +107,7 @@ esté al día y que no entre ninguna licencia no aprobada.
 - [muda](https://github.com/tauri-apps/muda) 0.22.3
 - [parking](https://github.com/smol-rs/parking) 2.2.1
 - [pin-project-lite](https://github.com/taiki-e/pin-project-lite) 0.2.19
+- [polling](https://github.com/smol-rs/polling) 3.12.0
 - [rustc-hash](https://github.com/rust-lang/rustc-hash) 2.1.5
 - [tauri](https://github.com/tauri-apps/tauri) 2.13.1
 - [tauri-codegen](https://github.com/tauri-apps/tauri) 2.8.1
@@ -106,6 +115,7 @@ esté al día y que no entre ninguna licencia no aprobada.
 - [tauri-plugin-dialog](https://github.com/tauri-apps/plugins-workspace) 2.9.0
 - [tauri-plugin-fs](https://github.com/tauri-apps/plugins-workspace) 2.8.0
 - [tauri-plugin-global-shortcut](https://github.com/tauri-apps/plugins-workspace) 2.4.1
+- [tauri-plugin-opener](https://github.com/tauri-apps/plugins-workspace) 2.7.3
 - [tauri-runtime](https://github.com/tauri-apps/tauri) 2.13.1
 - [tauri-runtime-wry](https://github.com/tauri-apps/tauri) 2.14.0
 - [tauri-utils](https://github.com/tauri-apps/tauri) 2.11.1
@@ -168,7 +178,7 @@ esté al día y que no entre ninguna licencia no aprobada.
 - [rustls-webpki](https://github.com/rustls/webpki) 0.103.17
 - [untrusted](https://github.com/briansmith/untrusted) 0.9.0
 
-### MIT (88)
+### MIT (101)
 
 - [atk](https://github.com/gtk-rs/gtk3-rs) 0.19.0
 - [atk-sys](https://github.com/gtk-rs/gtk3-rs) 0.19.0
@@ -187,6 +197,7 @@ esté al día y que no entre ninguna licencia no aprobada.
 - [dlopen2](https://github.com/OpenByteDev/dlopen2) 0.8.2
 - [dlopen2_derive](https://github.com/OpenByteDev/dlopen2) 0.4.3
 - [dom_query](https://github.com/niklak/dom_query) 0.30.0
+- [endi](https://github.com/zeenix/endi) 1.1.1
 - [gdk](https://github.com/gtk-rs/gtk3-rs) 0.19.0
 - [gdk-pixbuf](https://github.com/gtk-rs/gtk-rs-core) 0.22.11
 - [gdk-pixbuf-sys](https://github.com/gtk-rs/gtk-rs-core) 0.22.9
@@ -209,6 +220,8 @@ esté al día y que no entre ninguna licencia no aprobada.
 - [hyper-util](https://github.com/hyperium/hyper-util) 0.1.22
 - [ico](https://github.com/mdsteele/rust-ico) 0.6.0
 - [infer](https://github.com/bojand/infer) 0.22.0
+- [is-docker](https://github.com/TheLarkInn/is-docker) 0.2.0
+- [is-wsl](https://github.com/TheLarkInn/is-wsl) 0.4.0
 - [javascriptcore-rs](https://github.com/tauri-apps/javascriptcore-rs) 2.1.0
 - [javascriptcore-rs-sys](https://github.com/tauri-apps/javascriptcore-rs) 2.1.0
 - [libredox](https://gitlab.redox-os.org/redox-os/libredox.git) 0.1.25
@@ -218,6 +231,7 @@ esté al día y que no entre ninguna licencia no aprobada.
 - [objc2](https://github.com/madsmtm/objc2) 0.6.5
 - [objc2-encode](https://github.com/madsmtm/objc2) 4.1.0
 - [objc2-foundation](https://github.com/madsmtm/objc2) 0.3.2
+- [open](https://github.com/Byron/open-rs) 5.4.5
 - [pango](https://github.com/gtk-rs/gtk-rs-core) 0.22.9
 - [pango-sys](https://github.com/gtk-rs/gtk-rs-core) 0.22.11
 - [phf](https://github.com/rust-phf/rust-phf) 0.14.0
@@ -245,8 +259,10 @@ esté al día y que no entre ninguna licencia no aprobada.
 - [tower-layer](https://github.com/tower-rs/tower) 0.3.3
 - [tower-service](https://github.com/tower-rs/tower) 0.3.3
 - [tracing](https://github.com/tokio-rs/tracing) 0.1.45
+- [tracing-attributes](https://github.com/tokio-rs/tracing) 0.1.32
 - [tracing-core](https://github.com/tokio-rs/tracing) 0.1.37
 - [try-lock](https://github.com/seanmonstar/try-lock) 0.2.5
+- [uds_windows](https://github.com/haraldh/rust_uds_windows) 1.2.1
 - [urlpattern](https://github.com/denoland/rust-urlpattern) 0.6.0
 - [want](https://github.com/seanmonstar/want) 0.3.2
 - [webkit2gtk](https://github.com/tauri-apps/webkit2gtk-rs) 3.1.0
@@ -257,11 +273,21 @@ esté al día y que no entre ninguna licencia no aprobada.
 - [winnow](https://github.com/winnow-rs/winnow) 1.0.5
 - [x11](https://github.com/AltF02/x11-rs.git) 2.21.0
 - [x11-dl](https://github.com/AltF02/x11-rs.git) 2.21.0
+- [zbus](https://github.com/z-galaxy/zbus/) 5.19.0
+- [zbus_macros](https://github.com/z-galaxy/zbus/) 5.19.0
+- [zbus_names](https://github.com/z-galaxy/zbus/) 4.3.5
+- [zcheapstr](https://github.com/z-galaxy/zcheapstr/) 1.4.0
 - [zmij](https://github.com/dtolnay/zmij) 1.0.23
+- [zvariant](https://github.com/z-galaxy/zbus/) 5.15.1
+- [zvariant_derive](https://github.com/z-galaxy/zbus/) 5.15.1
+- [zvariant_utils](https://github.com/z-galaxy/zbus/) 4.2.0
 
-### MIT OR Apache-2.0 (183)
+### MIT OR Apache-2.0 (194)
 
 - [anyhow](https://github.com/dtolnay/anyhow) 1.0.105
+- [async-broadcast](https://github.com/smol-rs/async-broadcast) 0.7.2
+- [async-recursion](https://github.com/dcchut/async-recursion) 1.2.0
+- [async-trait](https://github.com/dtolnay/async-trait) 0.1.92
 - [base64](https://github.com/marshallpierce/rust-base64) 0.21.7
 - [base64](https://github.com/marshallpierce/rust-base64) 0.23.1
 - [bitflags](https://github.com/bitflags/bitflags) 2.13.2
@@ -289,6 +315,8 @@ esté al día y que no entre ninguna licencia no aprobada.
 - [dtoa](https://github.com/dtolnay/dtoa) 1.0.11
 - [dyn-clone](https://github.com/dtolnay/dyn-clone) 1.0.20
 - [embed_plist](https://github.com/nvzqz/embed-plist-rs) 1.2.2
+- [enumflags2](https://github.com/meithecatte/enumflags2) 0.7.12
+- [enumflags2_derive](https://github.com/meithecatte/enumflags2) 0.7.12
 - [erased-serde](https://github.com/dtolnay/erased-serde) 0.4.12
 - [errno](https://github.com/lambda-fairy/rust-errno) 0.3.15
 - [fdeflate](https://github.com/image-rs/fdeflate) 0.3.7
@@ -310,6 +338,8 @@ esté al día y que no entre ninguna licencia no aprobada.
 - [hashbrown](https://github.com/rust-lang/hashbrown) 0.12.3
 - [hashbrown](https://github.com/rust-lang/hashbrown) 0.17.2
 - [heck](https://github.com/withoutboats/heck) 0.5.0
+- [hermit-abi](https://github.com/hermit-os/hermit-rs) 0.5.3
+- [hex](https://github.com/KokaKiwi/rust-hex) 0.4.3
 - [html5ever](https://github.com/servo/html5ever) 0.40.1
 - [http](https://github.com/hyperium/http) 1.6.0
 - [httparse](https://github.com/seanmonstar/httparse) 1.10.1
@@ -337,9 +367,11 @@ esté al día y que no entre ninguna licencia no aprobada.
 - [num-conv](https://github.com/jhpratt/num-conv) 0.2.2
 - [num-traits](https://github.com/rust-num/num-traits) 0.2.19
 - [once_cell](https://github.com/matklad/once_cell) 1.21.4
+- [ordered-stream](https://github.com/z-galaxy/ordered-stream) 0.2.1
 - [parking_lot](https://github.com/Amanieu/parking_lot) 0.12.5
 - [parking_lot_core](https://github.com/Amanieu/parking_lot) 0.9.12
 - [percent-encoding](https://github.com/servo/rust-url/) 2.3.2
+- [piper](https://github.com/smol-rs/piper) 0.2.5
 - [png](https://github.com/image-rs/image-png) 0.18.1
 - [powerfmt](https://github.com/jhpratt/powerfmt) 0.2.1
 - [proc-macro-crate](https://github.com/bkchr/proc-macro-crate) 3.5.0
@@ -367,6 +399,7 @@ esté al día y que no entre ninguna licencia no aprobada.
 - [serialize-to-javascript-impl](https://github.com/chippers/serialize-to-javascript) 0.1.2
 - [servo_arc](https://github.com/servo/stylo) 0.5.0
 - [sha2](https://github.com/RustCrypto/hashes) 0.11.3
+- [signal-hook-registry](https://github.com/vorner/signal-hook) 1.4.9
 - [siphasher](https://github.com/jedisct1/rust-siphash) 1.0.5
 - [smallvec](https://github.com/smallvec/smallvec) 1.16.7
 - [socket2](https://github.com/rust-lang/socket2) 0.6.7
@@ -376,6 +409,7 @@ esté al día y que no entre ninguna licencia no aprobada.
 - [syn](https://github.com/dtolnay/syn) 2.0.119
 - [syn](https://github.com/dtolnay/syn) 3.0.10
 - [tao-macros](https://github.com/tauri-apps/tao) 0.1.4
+- [tempfile](https://github.com/Stebalien/tempfile) 3.27.0
 - [tendril](https://github.com/servo/html5ever) 0.5.1
 - [thiserror](https://github.com/dtolnay/thiserror) 1.0.69
 - [thiserror](https://github.com/dtolnay/thiserror) 2.0.21

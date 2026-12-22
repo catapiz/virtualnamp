@@ -44,7 +44,7 @@ export function mountMainWindow(p: Player, openMusic: () => void): Visualizer {
   }
   $("#b-prev").onclick = () => p.prev();
   $("#b-play").onclick = () => {
-    if (p.engine.state === "playing" && p.current?.item.kind === "track") p.seek(0);
+    if (p.state === "playing" && p.current?.item.kind === "track") p.seek(0);
     else p.play();
   };
   $("#b-pause").onclick = () => p.toggle();
@@ -87,14 +87,14 @@ export function mountMainWindow(p: Player, openMusic: () => void): Visualizer {
   const endDrag = () => {
     if (!dragging) return;
     dragging = false;
-    const d = p.engine.duration;
+    const d = p.duration;
     if (d > 0) p.seek((Number(seek.value) / 1000) * d);
   };
   seek.addEventListener("pointerup", endDrag);
   seek.addEventListener("change", endDrag);
   seek.addEventListener("input", () => {
     paintRange(seek);
-    const d = p.engine.duration;
+    const d = p.duration;
     if (d > 0) renderTime((Number(seek.value) / 1000) * d);
   });
   seek.addEventListener("keydown", () => (dragging = true));
@@ -103,10 +103,10 @@ export function mountMainWindow(p: Player, openMusic: () => void): Visualizer {
   // Tiempo
   time.onclick = () => {
     p.set("timeRemaining", !p.settings.timeRemaining);
-    renderTime(p.engine.currentTime);
+    renderTime(p.position);
   };
   function renderTime(t: number): void {
-    const d = p.engine.duration || p.info?.duration || 0;
+    const d = p.duration || p.info?.duration || 0;
     const live = p.info?.live;
     const rem = p.settings.timeRemaining && !live && d > 0;
     time.classList.toggle("remaining", rem);
@@ -152,7 +152,7 @@ export function mountMainWindow(p: Player, openMusic: () => void): Visualizer {
   syncClutter();
   p.on("time", (t) => {
     if (!dragging) {
-      const d = p.engine.duration;
+      const d = p.duration;
       seek.value = d > 0 ? String(Math.round((t / d) * 1000)) : "0";
       paintRange(seek);
       renderTime(t);
@@ -181,7 +181,7 @@ export function mountMainWindow(p: Player, openMusic: () => void): Visualizer {
   };
   const syncVis = () => {
     vis.analyser = p.engine.analyser;
-    vis.active = p.engine.state === "playing" && p.engine.canVisualize;
+    vis.active = p.state === "playing" && p.engine.canVisualize;
     vis.kick();
   };
   p.engine.on("route", (graph) => {
@@ -234,7 +234,7 @@ export function mountMainWindow(p: Player, openMusic: () => void): Visualizer {
     indStereo.classList.toggle("on", i?.channels === 2);
     indLive.classList.toggle("on", !!i?.live);
     seek.disabled = !!i?.live || !i;
-    renderTime(p.engine.currentTime);
+    renderTime(p.position);
   };
   p.on("track", renderTrack);
   p.on("change", renderTrack);
@@ -275,6 +275,6 @@ export function mountMainWindow(p: Player, openMusic: () => void): Visualizer {
   }
   syncToggles();
   renderTrack();
-  stIcon.dataset.state = p.engine.state;
+  stIcon.dataset.state = p.state;
   return vis;
 }

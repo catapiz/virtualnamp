@@ -13,20 +13,31 @@ import { setupMediaSession, updateMediaSession } from "./mediaSession";
 import { countClick } from "./radioBrowser";
 import { isPlaylistUrl, parseStationList, RadioStore, type Station } from "./radios";
 import { PodcastStore, type Episode, type Feed } from "./podcasts";
+import { EmbedPlayer, embedKey, type EmbedItem } from "./embeds";
+import type { RemoteTrack } from "./freeMusic";
 import { Sequencer } from "./sequencer";
 import { loadSettings, saveSettings, SKINS, type Settings } from "./settings";
 
 export type PlayItem =
   | { kind: "track"; track: Track }
   | { kind: "radio"; station: Station }
-  | { kind: "episode"; feed: Feed; ep: Episode };
-export type ContextKind = "library" | "playlist" | "radios" | "search" | "podcasts";
+  | { kind: "episode"; feed: Feed; ep: Episode }
+  /** YouTube o SoundCloud con su reproductor oficial. */
+  | { kind: "embed"; e: EmbedItem }
+  /** Canción de internet (música libre) que suena por el motor de la app. */
+  | { kind: "stream"; s: RemoteTrack };
+export type ContextKind = "library" | "playlist" | "radios" | "search" | "podcasts" | "online";
 
 export interface PlaylistEntry {
   key: string;
   track?: string;
   station?: Station;
+  embed?: EmbedItem;
+  remote?: RemoteTrack;
 }
+
+/** Elemento que se puede agregar a la lista. */
+export type EntryData = Omit<PlaylistEntry, "key">;
 
 export interface NowInfo {
   title: string;
@@ -74,6 +85,9 @@ export class Player extends Emitter<PlayerEvents> {
   readonly library = new Library();
   readonly radios = new RadioStore();
   readonly podcasts = new PodcastStore();
+  /** Reproductor oficial de YouTube / SoundCloud (cuando suena uno de ellos). */
+  readonly embed = new EmbedPlayer();
+  private onlineItems = new Map<string, PlayItem>();
   settings: Settings = loadSettings();
   playlist: PlaylistEntry[] = [];
   lists: SavedList[] = loadLists();
@@ -122,6 +136,7 @@ export class Player extends Emitter<PlayerEvents> {
     this.stationSeq.repeat = "all";
 
     e.on("state", (s) => {
+      if (this.isEmbed) return;
       this.xfading = false;
       if (s === "playing") {
         this.failures = 0;
@@ -131,6 +146,7 @@ export class Player extends Emitter<PlayerEvents> {
       this.syncMediaSession();
     });
     e.on("time", (t) => {
+      if (this.isEmbed) return;
       this.emit("time", t);
       // Cada 5 s se guarda dónde vas (por si la app se cierra de golpe).
       if (Math.abs(t - this.lastPosSave) > 5 && this.engine.state === "playing") {
@@ -152,8 +168,43 @@ export class Player extends Emitter<PlayerEvents> {
       }
     });
     e.on("ended", () => {
+      if (this.isEmbed) return;
       if (this.sleepEnd) return this.sleepNow();
       this.next(true);
+    });
+    // YouTube y SoundCloud: sus avisos pasan por los mismos eventos que el motor.
+    const em = this.embed;
+    em.on("state", (s) => {
+      if (!this.isEmbed) return;
+      if (s === "playing") {
+        this.failures = 0;
+        this.error = undefined;
+      }
+      this.emit("state", s);
+      this.syncMediaSession();
+    });
+    em.on("time", (t) => this.isEmbed && this.emit("time", t));
+    em.on("ended", () => {
+      if (!this.isEmbed) return;
+      if (this.sleepEnd) return this.sleepNow();
+      this.next(true);
+    });
+    em.on("info", () => {
+      const it = this.current?.item;
+      if (it?.kind !== "embed" || !this.info) return;
+      this.info.title = it.e.title;
+      this.info.artist = it.e.author ?? this.info.artist;
+      this.info.duration = em.duration || undefined;
+      this.cover = it.e.thumb ?? this.cover;
+      this.emit("track", undefined);
+      this.syncMediaSession();
+    });
+    em.on("error", (msg) => {
+      if (!this.isEmbed) return;
+      this.error = msg;
+      this.emit("toast", msg);
+      this.emit("change", undefined);
+      this.skipAfterError();
     });
     // Un archivo que resultó tener imagen (un .webm, por ejemplo) queda marcado como video.
     e.on("video", (has) => {
@@ -248,10 +299,14 @@ export class Player extends Emitter<PlayerEvents> {
         const f = this.podcasts.episode(key);
         return f ? { kind: "episode", feed: f.feed, ep: f.ep } : null;
       }
+      case "online":
+        return this.onlineItems.get(key) ?? null;
       case "playlist": {
         const e = this.playlist.find((p) => p.key === key);
         if (!e) return null;
         if (e.station) return { kind: "radio", station: e.station };
+        if (e.embed) return { kind: "embed", e: e.embed };
+        if (e.remote) return { kind: "stream", s: e.remote };
         const t = e.track ? this.library.get(e.track) : undefined;
         return t ? { kind: "track", track: t } : null;
       }
@@ -285,6 +340,26 @@ export class Player extends Emitter<PlayerEvents> {
         codec: (t.name.match(/\.([a-z0-9]+)$/i)?.[1] ?? "").toUpperCase() || undefined,
         duration: t.duration,
       };
+    } else if (item.kind === "embed") {
+      const e = item.e;
+      this.info = {
+        title: e.title,
+        artist: e.author ?? "",
+        album: e.provider === "youtube" ? "YouTube" : "SoundCloud",
+        live: false,
+        codec: e.provider === "youtube" ? "YOUTUBE" : "SOUNDCLOUD",
+        duration: e.duration,
+      };
+    } else if (item.kind === "stream") {
+      const s = item.s;
+      this.info = {
+        title: s.title,
+        artist: s.artist ?? "",
+        album: s.album ?? (s.source === "archive" ? "Internet Archive" : "Jamendo"),
+        live: false,
+        codec: "MP3",
+        duration: s.duration,
+      };
     } else if (item.kind === "episode") {
       const { feed, ep } = item;
       this.info = {
@@ -314,6 +389,9 @@ export class Player extends Emitter<PlayerEvents> {
     this.lastPosSave = 0;
     this.wave = null;
     this.emit("wave", undefined);
+    // YouTube / SoundCloud: se quita el reproductor oficial si lo que sigue es otra cosa, y al revés.
+    if (item.kind === "embed") this.engine.stop();
+    else this.embed.unload();
     this.current = { key, item };
     this.error = undefined;
     this.setInfo(item);
@@ -388,6 +466,19 @@ export class Player extends Emitter<PlayerEvents> {
         this.lyrics = (fromFile?.synced ? fromFile : null) ?? (fromTag?.synced ? fromTag : null) ?? fromTag ?? fromFile ?? null;
         this.emit("lyrics", undefined);
       });
+    } else if (item.kind === "embed") {
+      this.lyrics = null;
+      this.emit("lyrics", undefined);
+      this.cover = item.e.thumb;
+      this.embed.load(item.e, this.settings.volume);
+    } else if (item.kind === "stream") {
+      this.lyrics = null;
+      this.emit("lyrics", undefined);
+      const s = item.s;
+      this.cover = s.cover;
+      this.engine.prepareLevel(0);
+      // En el escritorio pasa por el servidor local (deja adelantar y analizar el audio).
+      await this.engine.load(isDesktop ? radioUrl(s.url) : s.url, false, s.url, 0, s.duration ?? 0);
     } else if (item.kind === "episode") {
       this.lyrics = null;
       this.emit("lyrics", undefined);
@@ -576,6 +667,11 @@ export class Player extends Emitter<PlayerEvents> {
       }
       return;
     }
+    if (this.isEmbed) {
+      if (!this.embed.active || this.embed.state === "error") await this.loadItem(this.current.key, this.current.item);
+      else this.embed.play();
+      return;
+    }
     if (!this.engine.src || this.engine.state === "error") {
       await this.loadItem(this.current.key, this.current.item);
       return;
@@ -584,17 +680,34 @@ export class Player extends Emitter<PlayerEvents> {
   }
 
   pause(): void {
-    this.engine.pause();
+    if (this.isEmbed) this.embed.pause();
+    else this.engine.pause();
+  }
+
+  // ---- Lo que suena, venga del motor o de un reproductor oficial (YouTube/SoundCloud) ----
+
+  get isEmbed(): boolean {
+    return this.current?.item.kind === "embed";
+  }
+  get state(): EngineState {
+    return this.isEmbed ? this.embed.state : this.engine.state;
+  }
+  get position(): number {
+    return this.isEmbed ? this.embed.currentTime : this.engine.currentTime;
+  }
+  get duration(): number {
+    return this.isEmbed ? this.embed.duration : this.engine.duration;
   }
 
   toggle(): void {
-    const s = this.engine.state;
+    const s = this.state;
     if (s === "playing" || s === "loading") this.pause();
     else this.play();
   }
 
   stop(): void {
-    this.engine.stop();
+    if (this.isEmbed) this.embed.stop();
+    else this.engine.stop();
     this.syncMediaSession();
   }
 
@@ -618,8 +731,20 @@ export class Player extends Emitter<PlayerEvents> {
   }
 
   seek(t: number): void {
-    this.engine.seek(t);
+    if (this.isEmbed) this.embed.seek(t);
+    else this.engine.seek(t);
     this.syncMediaSession();
+  }
+
+  /** Reproduce resultados de internet (YouTube, SoundCloud, música libre) en orden. */
+  playItems(items: PlayItem[], start = 0): void {
+    this.onlineItems.clear();
+    const keys = items.map((it, i) => {
+      const k = `o${i}:${it.kind === "embed" ? embedKey(it.e) : it.kind === "stream" ? it.s.id : i}`;
+      this.onlineItems.set(k, it);
+      return k;
+    });
+    if (keys[start]) this.playIn("online", keys, keys[start]);
   }
 
   isCurrent(ctx: ContextKind, key: string): boolean {
@@ -627,9 +752,10 @@ export class Player extends Emitter<PlayerEvents> {
   }
 
   /** ¿Está sonando esta pista o emisora, venga de donde venga? */
-  isPlayingItem(match: { trackId?: string; stationUrl?: string }): boolean {
+  isPlayingItem(match: { trackId?: string; stationUrl?: string; onlineId?: string }): boolean {
     const it = this.current?.item;
     if (!it) return false;
+    if (match.onlineId) return (it.kind === "embed" && embedKey(it.e) === match.onlineId) || (it.kind === "stream" && it.s.id === match.onlineId);
     if (match.trackId) return it.kind === "track" && it.track.id === match.trackId;
     if (match.stationUrl) return it.kind === "radio" && it.station.url === match.stationUrl;
     return false;
@@ -646,7 +772,7 @@ export class Player extends Emitter<PlayerEvents> {
 
   private syncMediaSession(): void {
     const i = this.info;
-    const st = this.engine.state;
+    const st = this.state;
     if (!i || st === "stopped" || st === "error") {
       updateMediaSession(i && st !== "error" ? { ...i, artwork: this.cover } : null, false);
       return;
@@ -656,8 +782,8 @@ export class Player extends Emitter<PlayerEvents> {
     updateMediaSession(
       { title: i.title, artist: i.artist, album: i.album, live: i.live, artwork: this.cover ?? station?.favicon },
       st === "playing" || st === "loading",
-      this.engine.duration,
-      this.engine.currentTime,
+      this.duration,
+      this.position,
     );
   }
 
@@ -693,10 +819,11 @@ export class Player extends Emitter<PlayerEvents> {
   private sleepTick(): void {
     const left = this.sleepLeft;
     if (left == null) return;
-    if (left <= 30 && this.engine.state === "playing") {
+    if (left <= 30 && this.state === "playing") {
       // Baja el volumen poco a poco hasta el silencio.
       this.sleepFading = true;
       this.engine.setVolume(this.settings.volume * (left / 30));
+      this.embed.setVolume(this.settings.volume * (left / 30));
     }
     if (left <= 0) this.sleepNow();
     this.emit("sleep", undefined);
@@ -716,7 +843,10 @@ export class Player extends Emitter<PlayerEvents> {
     if (!this.sleepFading) return;
     this.sleepFading = false;
     // Un momento después de pausar, para que no suene un golpe de volumen.
-    setTimeout(() => this.engine.setVolume(this.settings.volume), 400);
+    setTimeout(() => {
+      this.engine.setVolume(this.settings.volume);
+      this.embed.setVolume(this.settings.volume);
+    }, 400);
   }
 
   // -------------------------------------------------------------------------
@@ -726,7 +856,10 @@ export class Player extends Emitter<PlayerEvents> {
   set<K extends keyof Settings>(key: K, value: Settings[K]): void {
     this.settings[key] = value;
     const e = this.engine;
-    if (key === "volume") e.setVolume(value as number);
+    if (key === "volume") {
+      e.setVolume(value as number);
+      this.embed.setVolume(value as number);
+    }
     if (key === "balance") e.setBalance(value as number);
     if (key === "eq") e.setEq(value as Settings["eq"]);
     if (key === "fx") e.setFx(value as Settings["fx"]);
@@ -765,7 +898,7 @@ export class Player extends Emitter<PlayerEvents> {
     this.emit("toast", "Lista: se deshizo el último cambio");
   }
 
-  addToPlaylist(items: Array<{ track?: string; station?: Station }>, playNow = false): void {
+  addToPlaylist(items: EntryData[], playNow = false): void {
     this.snapshot();
     const entries = items.map((i) => ({ key: uid(), ...i }));
     this.playlist.push(...entries);
@@ -819,6 +952,8 @@ export class Player extends Emitter<PlayerEvents> {
 
   entryLabel(p: PlaylistEntry): { title: string; duration?: number; missing: boolean; live: boolean } {
     if (p.station) return { title: p.station.name, live: true, missing: false };
+    if (p.embed) return { title: `${p.embed.provider === "youtube" ? "▶ " : "☁ "}${p.embed.author ? `${p.embed.author} - ` : ""}${p.embed.title}`, duration: p.embed.duration, missing: false, live: false };
+    if (p.remote) return { title: `${p.remote.artist ? `${p.remote.artist} - ` : ""}${p.remote.title}`, duration: p.remote.duration, missing: false, live: false };
     const t = p.track ? this.library.get(p.track) : undefined;
     return t ? { title: displayName(t), duration: t.duration, missing: false, live: false } : { title: "(canción no disponible)", missing: true, live: false };
   }
@@ -855,7 +990,7 @@ export class Player extends Emitter<PlayerEvents> {
       const raw = JSON.parse(localStorage.getItem(STATE_KEY) || "null");
       if (Array.isArray(raw?.playlist)) {
         this.playlist = raw.playlist.filter(
-          (p: PlaylistEntry) => p && typeof p.key === "string" && (typeof p.track === "string" || (p.station && typeof p.station.url === "string")),
+          (p: PlaylistEntry) => p && typeof p.key === "string" && validEntry(p),
         );
       }
       this.pendingLast = raw?.last ?? null;
@@ -907,7 +1042,7 @@ export class Player extends Emitter<PlayerEvents> {
 
   /** Guarda la lista actual con un nombre (si ya existe una con ese nombre, la reemplaza). */
   saveList(name: string): SavedList {
-    const items = this.playlist.map((e) => (e.station ? { station: e.station } : { track: e.track }));
+    const items = this.playlist.map(({ key: _k, ...e }) => e);
     const same = this.lists.find((l) => l.name.toLocaleLowerCase("es") === name.toLocaleLowerCase("es"));
     const list: SavedList = { id: same?.id ?? uid(), name, items, updated: Date.now() };
     this.lists = [...this.lists.filter((l) => l.id !== list.id), list].sort((a, b) => a.name.localeCompare(b.name, "es"));
@@ -919,7 +1054,7 @@ export class Player extends Emitter<PlayerEvents> {
   openList(id: string): number {
     const l = this.lists.find((x) => x.id === id);
     if (!l) return 0;
-    const ok = l.items.filter((i) => (i.track ? !!this.library.get(i.track) : !!i.station?.url));
+    const ok = l.items.filter((i) => (i.track ? !!this.library.get(i.track) : validEntry(i)));
     this.snapshot();
     this.playlist = ok.map((i) => ({ key: uid(), ...i }));
     this.playlistChanged();
@@ -958,7 +1093,8 @@ export class Player extends Emitter<PlayerEvents> {
         radios: this.radios.all,
         favorites: this.library.favoriteKeys(),
         lists: this.lists,
-        settings: { ...this.settings, tab: undefined },
+        // Las claves de servicios no viajan en el respaldo.
+        settings: { ...this.settings, tab: undefined, youtubeKey: undefined, jamendoId: undefined, spotifyClientId: undefined },
       },
       null,
       2,
@@ -991,6 +1127,14 @@ export class Player extends Emitter<PlayerEvents> {
   }
 }
 
+/** ¿Es un elemento de lista válido (canción, radio, YouTube/SoundCloud o música de internet)? */
+function validEntry(i: EntryData): boolean {
+  if (typeof i.track === "string") return true;
+  if (i.station && typeof i.station.url === "string") return true;
+  if (i.embed && (i.embed.provider === "youtube" || i.embed.provider === "soundcloud") && typeof i.embed.ref === "string" && typeof i.embed.title === "string") return true;
+  return !!i.remote && typeof i.remote.url === "string" && /^https:\/\//.test(i.remote.url) && typeof i.remote.title === "string";
+}
+
 function sanitizeLists(raw: unknown): SavedList[] {
   if (!Array.isArray(raw)) return [];
   return raw
@@ -999,7 +1143,7 @@ function sanitizeLists(raw: unknown): SavedList[] {
       id: l.id,
       name: l.name.slice(0, 80),
       updated: Number(l.updated) || Date.now(),
-      items: l.items.filter((i) => i && (typeof i.track === "string" || (i.station && typeof i.station.url === "string"))),
+      items: l.items.filter((i) => i && validEntry(i)),
     }));
 }
 

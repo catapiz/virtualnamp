@@ -29,8 +29,8 @@ export function mountWave(p: Player): void {
       cv.width = W;
       cv.height = H;
     }
-    const d = p.engine.duration || p.info?.duration || 0;
-    const t = p.engine.currentTime;
+    const d = p.duration || p.info?.duration || 0;
+    const t = p.position;
     const played = d > 0 ? t / d : 0;
     const c = colors();
     g.clearRect(0, 0, W, H);
@@ -53,7 +53,7 @@ export function mountWave(p: Player): void {
   }
 
   function seekAt(e: PointerEvent): void {
-    const d = p.engine.duration;
+    const d = p.duration;
     if (!(d > 0)) return;
     const r = cv.getBoundingClientRect();
     const x = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
@@ -73,9 +73,9 @@ export function mountWave(p: Player): void {
   p.on("settings", draw);
   p.on("track", draw);
   p.on("time", () => {
-    const d = p.engine.duration;
+    const d = p.duration;
     // Se redibuja solo cuando el avance cambia lo suficiente como para notarse.
-    if (d > 0 && Math.abs(p.engine.currentTime / d - lastW) * cv.width >= 1) draw();
+    if (d > 0 && Math.abs(p.position / d - lastW) * cv.width >= 1) draw();
   });
   window.addEventListener("resize", draw);
   draw();

@@ -57,6 +57,17 @@ instalable o APK).
 - **Forma de onda y marcadores**: la barra de posición dibuja la onda de la canción; **M** pone un
   marcador y **,** / **.** saltan entre ellos. Al reabrir la app sigue donde ibas.
 - **ReplayGain**: usa el ajuste de volumen guardado en tus archivos (por canción o por álbum).
+- **En línea**:
+  - **YouTube** y **SoundCloud** con sus reproductores oficiales: pega un enlace (o busca en
+    YouTube con tu clave gratuita) y suena en la ventana de video; se controla con los botones de
+    VirtualNamp y se mezcla en la lista con tus canciones. Por sus condiciones, su sonido no pasa
+    por el ecualizador ni los efectos, y su ventana debe quedar a la vista.
+  - **Spotify** como control remoto (Spotify Connect): qué suena, tus listas, «Me gusta», buscar,
+    reproducir, pausa, siguiente, volumen y elegir el equipo. Requiere Spotify Premium y registrar
+    tu propia app gratuita en developer.spotify.com (la app guía los pasos). No disponible en Android.
+  - **Música libre**: Internet Archive (solo colecciones con permiso: licencias libres, dominio
+    público, conciertos autorizados, 78 RPM, radio antigua, LibriVox) y Jamendo (con clave gratuita).
+    Suena por el motor de la app, con ecualizador, efectos y visualizador.
 - **Temporizador para apagar** (**APAGAR** en la ventana FX): en 15 minutos a 2 horas, con el
   volumen bajando al final, o al terminar la canción.
 - **Historial**: la biblioteca se puede ordenar por **Más escuchadas** e **Historial** (una canción
@@ -314,7 +325,8 @@ android/                   Proyecto Android (Capacitor)
 | [CHANGELOG.md](CHANGELOG.md) | Cambios de cada versión |
 | [LICENSE](LICENSE) | Licencia del código de VirtualNamp (MIT) |
 
-VirtualNamp es un proyecto independiente: no está afiliado ni respaldado por Winamp ni por sus
+VirtualNamp es un proyecto independiente: no está afiliado ni respaldado por YouTube, Google,
+SoundCloud, Spotify, Internet Archive, Jamendo ni Winamp ni por sus
 dueños, y no incluye gráficos, sonidos ni código de otros reproductores. Las marcas mencionadas
 pertenecen a sus titulares. La app reproduce los archivos de cada persona y emisoras públicas; no
 graba ni descarga radios.

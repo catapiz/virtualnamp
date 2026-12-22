@@ -39,6 +39,27 @@ export function showInfo(p: Player): void {
       ["Descripción", ep.summary],
     );
     cover = feed.image ?? "";
+  } else if (cur.item.kind === "embed") {
+    const e = cur.item.e;
+    const url = e.provider === "soundcloud" ? e.ref : e.ref ? `https://www.youtube.com/watch?v=${e.ref}` : `https://www.youtube.com/playlist?list=${e.list}`;
+    rows.push(
+      ["Servicio", e.provider === "youtube" ? "YouTube (reproductor oficial)" : "SoundCloud (reproductor oficial)"],
+      ["Canal", e.author],
+      ["Duración", p.duration ? formatTime(p.duration) : undefined],
+      ["Dirección", url],
+      ["Sonido", "Lo reproduce el servicio: el ecualizador y los efectos no actúan aquí"],
+    );
+    cover = e.thumb ?? "";
+  } else if (cur.item.kind === "stream") {
+    const s = cur.item.s;
+    rows.push(
+      ["Álbum", s.album],
+      ["Fuente", s.source === "archive" ? "Internet Archive" : "Jamendo"],
+      ["Duración", s.duration ? formatTime(s.duration) : undefined],
+      ["Licencia", s.license],
+      ["Página", s.page],
+    );
+    cover = s.cover ?? "";
   } else {
     const s = cur.item.station;
     rows.push(

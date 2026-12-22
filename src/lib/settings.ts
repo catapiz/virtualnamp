@@ -56,6 +56,10 @@ export interface Settings {
   globalKeys: boolean;
   /** Quitar de la lista cada canción cuando termina de sonar. */
   removePlayed: boolean;
+  /** Claves de servicios que la persona crea en sus cuentas (solo se guardan en el dispositivo). */
+  youtubeKey: string;
+  jamendoId: string;
+  spotifyClientId: string;
 }
 
 export type ReplayGainMode = "track" | "album" | "off";
@@ -93,6 +97,9 @@ export const DEFAULT_SETTINGS: Settings = {
   resume: true,
   globalKeys: true,
   removePlayed: false,
+  youtubeKey: "",
+  jamendoId: "",
+  spotifyClientId: "",
 };
 
 const KEY = "virtualnamp.settings.v1";
@@ -118,6 +125,10 @@ export function loadSettings(): Settings {
   s.resume = s.resume !== false;
   s.globalKeys = s.globalKeys !== false;
   s.removePlayed = s.removePlayed === true;
+  const key = (v: unknown, re: RegExp) => (typeof v === "string" && re.test(v.trim()) ? v.trim() : "");
+  s.youtubeKey = key(s.youtubeKey, /^[\w-]{20,60}$/);
+  s.jamendoId = key(s.jamendoId, /^[0-9a-f]{6,40}$/i);
+  s.spotifyClientId = key(s.spotifyClientId, /^[0-9a-f]{32}$/i);
   s.crossfade = Math.round(num(s.crossfade, 0, 12, 0));
   s.speed = Math.round(num(s.speed, 0.5, 2, 1) * 20) / 20;
   s.onTop = s.onTop === true;

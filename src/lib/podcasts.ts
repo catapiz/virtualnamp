@@ -2,11 +2,9 @@
  * Podcasts: suscripciones por RSS, episodios y búsqueda en el directorio de Apple Podcasts.
  * Las suscripciones y los episodios se guardan solo en el dispositivo.
  */
-import { CapacitorHttp } from "@capacitor/core";
 import { dbGet, dbPut } from "./db";
-import { isDesktop, radioUrl } from "./desktop";
 import { Emitter } from "./emitter";
-import { isNative } from "./native";
+import { fetchText } from "./net";
 
 export interface Episode {
   id: string;
@@ -139,32 +137,6 @@ export function parseFeed(xml: string, feedUrl: string): Feed {
     episodes,
     updated: Date.now(),
   };
-}
-
-// ---------------------------------------------------------------------------
-// Red: en el escritorio pasa por el servidor local; en Android, por la red nativa (sin CORS);
-// en el navegador, directo (algunos podcasts no lo permiten).
-// ---------------------------------------------------------------------------
-
-export async function fetchText(url: string, timeoutMs = 15000): Promise<string> {
-  if (isNative) {
-    const res = await CapacitorHttp.get({ url, responseType: "text", connectTimeout: timeoutMs, readTimeout: timeoutMs });
-    if (res.status >= 400) throw new Error(`El servidor respondió con error ${res.status}`);
-    return typeof res.data === "string" ? res.data : JSON.stringify(res.data);
-  }
-  const ctrl = new AbortController();
-  const t = setTimeout(() => ctrl.abort(), timeoutMs);
-  try {
-    const res = await fetch(isDesktop ? radioUrl(url) : url, { signal: ctrl.signal });
-    if (!res.ok) throw new Error(`El servidor respondió con error ${res.status}`);
-    return await res.text();
-  } catch (e) {
-    if ((e as Error).name === "AbortError") throw new Error("El servidor tardó demasiado en responder");
-    if (!isDesktop && e instanceof TypeError) throw new Error("Ese servidor no deja leer el podcast desde el navegador. Prueba en la app de escritorio o de Android.");
-    throw e;
-  } finally {
-    clearTimeout(t);
-  }
 }
 
 /** Busca podcasts en el directorio público de Apple Podcasts (solo se envía el texto buscado). */

@@ -85,6 +85,26 @@ export function mountSettings(p: Player): () => void {
       </fieldset>
 
       <fieldset>
+        <legend>SERVICIOS</legend>
+        <p>Claves que creas gratis en tus propias cuentas. Se guardan solo en este dispositivo y no viajan en el respaldo.</p>
+        <label class="field">Clave de YouTube <input type="password" data-key="youtubeKey" value="${esc(s.youtubeKey)}" placeholder="Para buscar videos por nombre" autocomplete="off" spellcheck="false" /></label>
+        <details class="svc-help"><summary>Cómo crear la clave de YouTube</summary><ol>
+          <li>Entra a <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" data-ext>Google Cloud Console → YouTube Data API v3</a> con tu cuenta de Google y crea un proyecto (cualquier nombre).</li>
+          <li>Pulsa <b>Habilitar</b>.</li>
+          <li>Ve a <b>Credenciales → Crear credenciales → Clave de API</b> y cópiala aquí.</li>
+          <li>Recomendado: en la clave, en <b>Restricciones de API</b>, deja solo «YouTube Data API v3».</li>
+        </ol><p>Es gratis (alcanza para unas 100 búsquedas al día). Sin clave igual puedes pegar enlaces.</p></details>
+        <label class="field">Client ID de Jamendo <input type="password" data-key="jamendoId" value="${esc(s.jamendoId)}" placeholder="Para buscar en Jamendo" autocomplete="off" spellcheck="false" /></label>
+        <details class="svc-help"><summary>Cómo crear la clave de Jamendo</summary><ol>
+          <li>Regístrate en <a href="https://devportal.jamendo.com" data-ext>devportal.jamendo.com</a>.</li>
+          <li>En <b>My apps</b> crea una aplicación (uso personal, no comercial).</li>
+          <li>Copia su <b>Client ID</b> aquí.</li>
+        </ol></details>
+        <label class="field">Client ID de Spotify <input type="password" data-key="spotifyClientId" value="${esc(s.spotifyClientId)}" placeholder="32 letras y números" autocomplete="off" spellcheck="false" /></label>
+        <p>Spotify se configura paso a paso en <b>En línea → Spotify</b>.</p>
+      </fieldset>
+
+      <fieldset>
         <legend>RESPALDO</legend>
         <p>Guarda tus radios favoritas, canciones favoritas y ecualizador en un archivo, para pasarlos al celular o a otro PC.</p>
         <div class="row-btns">
@@ -128,7 +148,7 @@ export function mountSettings(p: Player): () => void {
         <legend>ACERCA DE</legend>
         <p>VirtualNamp ${esc(__APP_VERSION__)} · ${isNative ? "app de Android" : isDesktop ? "app de escritorio" : "app web"}. Tus datos se guardan solo en este dispositivo. Directorio de radios: radio-browser.info.</p>
         <p class="muted">Código abierto con licencia MIT: puedes usarlo, modificarlo y compartirlo, conservando el aviso de copyright y la licencia. Se entrega "tal cual", sin garantías.</p>
-        <p class="muted">VirtualNamp es un proyecto independiente: no está afiliado ni respaldado por Winamp ni por sus dueños. Las marcas mencionadas pertenecen a sus titulares. No incluye gráficos, sonidos ni código de otros reproductores.</p>
+        <p class="muted">VirtualNamp es un proyecto independiente: no está afiliado ni respaldado por Winamp, YouTube, Google, SoundCloud, Spotify, Internet Archive ni Jamendo. YouTube y SoundCloud suenan con sus reproductores oficiales y Spotify con su API oficial, según sus condiciones. Las marcas mencionadas pertenecen a sus titulares. No incluye gráficos, sonidos ni código de otros reproductores.</p>
         <p class="muted">Reproduce tus propios archivos y emisoras públicas. Respeta los derechos de autor de lo que escuchas: la app no graba ni descarga radios.</p>
         <div class="row-btns">
           <button class="btn-t primary" data-do="help">? Ver la ayuda y los trucos</button>
@@ -155,6 +175,17 @@ export function mountSettings(p: Player): () => void {
     if (key) p.set(key, t.checked);
     if (t.matches("[data-zoom]")) p.set("zoom", Number(t.value));
     if (t.matches("[data-rg]")) p.set("replayGain", t.value as "track" | "album" | "off");
+    const svc = t.dataset.key as "youtubeKey" | "jamendoId" | "spotifyClientId" | undefined;
+    if (svc) {
+      const v = t.value.trim();
+      const shape = { youtubeKey: /^[\w-]{20,60}$/, jamendoId: /^[0-9a-f]{6,40}$/i, spotifyClientId: /^[0-9a-f]{32}$/i }[svc];
+      if (v && !shape.test(v)) {
+        toast("Esa clave no tiene la forma esperada; revisa que la copiaste completa");
+        return;
+      }
+      p.set(svc, v);
+      toast(v ? "Clave guardada" : "Clave borrada");
+    }
   });
   box.addEventListener("click", async (e) => {
     const t = e.target as HTMLElement;

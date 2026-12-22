@@ -3,7 +3,7 @@
  * El elemento que reproduce se mueve dentro de la ventana; doble clic la pone a pantalla completa.
  */
 import type { Player } from "../lib/player";
-import { $ } from "./dom";
+import { $, toast } from "./dom";
 import { setFullscreen } from "./fullscreen";
 
 export function mountVideo(p: Player): void {
@@ -13,20 +13,34 @@ export function mountVideo(p: Player): void {
   /** Video que la persona ocultó con ✕ (se vuelve a mostrar con el siguiente). */
   let closedFor = "";
   let full = false;
+  // YouTube y SoundCloud: su reproductor oficial vive en esta ventana y debe quedar a la vista.
+  const host = document.createElement("div");
+  host.className = "embed-host";
+  host.hidden = true;
+  box.append(host);
+  p.embed.attach(host);
+  const title = win.querySelector<HTMLElement>(".wtitle")!;
+  const closeBtn = $("#vid-close");
 
   function sync(): void {
     const e = p.engine;
     const el = e.element;
-    const has = e.hasVideo && p.current?.item.kind === "track";
+    const it = p.current?.item;
+    const embed = it?.kind === "embed" && p.embed.active;
+    host.hidden = !embed;
+    win.classList.toggle("is-embed", !!embed);
+    title.textContent = embed ? (it.e.provider === "youtube" ? "YOUTUBE" : "SOUNDCLOUD") : "VIDEO";
+    closeBtn.hidden = !!embed;
+    const has = e.hasVideo && it?.kind === "track";
     const key = p.current?.key ?? "";
-    const visible = has && closedFor !== key;
+    const visible = embed || (has && closedFor !== key);
     if (visible && shown !== el) {
       // El que estaba vuelve al contenedor oculto (puede seguir sonando en una transición).
       if (shown) document.getElementById("media-holder")?.append(shown);
       box.prepend(el);
       shown = el;
     }
-    if (!visible && shown) {
+    if ((!visible || embed) && shown) {
       document.getElementById("media-holder")?.append(shown);
       shown = null;
       if (full) void toggleFull(false);
@@ -38,7 +52,7 @@ export function mountVideo(p: Player): void {
   }
 
   async function toggleFull(on = !full): Promise<void> {
-    if (on && !shown) return;
+    if (on && !shown && host.hidden) return;
     full = on;
     win.classList.toggle("vfull", on);
     await setFullscreen(on);
@@ -76,6 +90,14 @@ export function mountVideo(p: Player): void {
       win.classList.remove("vfull");
     }
   });
+  p.embed.on("state", sync);
+  // Modo persiana: el reproductor de YouTube/SoundCloud quedaría oculto, así que se pausa.
+  new MutationObserver(() => {
+    if (document.body.classList.contains("shade") && p.isEmbed && p.state === "playing") {
+      p.pause();
+      toast("YouTube y SoundCloud necesitan su ventana a la vista: se pausó");
+    }
+  }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
   p.engine.on("video", sync);
   p.engine.on("route", sync);
   p.engine.on("state", sync);

@@ -7,6 +7,7 @@ import type { Player, PlaylistEntry } from "../lib/player";
 import { COUNTRIES, GENRES, searchStations, toStation, type RBStation } from "../lib/radioBrowser";
 import { toJSON, toM3U, type Station } from "../lib/radios";
 import { mountPodcasts } from "./podcastsView";
+import { mountOnline } from "./onlineView";
 import { $, ask, download, esc, isTouch, pickFiles, toast } from "./dom";
 import { VirtualList } from "./virtualList";
 
@@ -54,12 +55,14 @@ export function mountViews(p: Player): ViewsApi {
   const rad = mountRadios(p);
   const sr = mountSearch(p);
   const pod = mountPodcasts(p);
+  const onl = mountOnline(p);
   p.on("track", () => {
     lib.refresh();
     pl.refresh();
     rad.refresh();
     sr.refresh();
     pod.refresh();
+    onl.refresh();
   });
   p.on("state", () => {
     pl.refresh();
@@ -73,6 +76,8 @@ export function mountViews(p: Player): ViewsApi {
     onTab(tab) {
       if (tab === "buscar") sr.activate();
       if (tab === "podcasts") pod.activate();
+      onl.refresh();
+      if (tab === "online") onl.activate();
     },
   };
 }
