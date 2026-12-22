@@ -186,10 +186,13 @@ export function mountMainWindow(p: Player, openMusic: () => void): Visualizer {
   };
   p.engine.on("route", (graph) => {
     const note = $("#eq-note");
-    note.hidden = graph || p.engine.compat || !p.info?.live;
-    note.textContent = p.engine.decode
-      ? "En la app de Mac las radios suenan sin ecualizador ni efectos, para que la velocidad sea exacta. El visualizador sí se mueve."
-      : "Esta emisora no permite ecualizar ni ver el espectro (su servidor no lo autoriza). Suena normal.";
+    const live = !!p.info?.live;
+    note.hidden = graph || p.engine.compat || !p.info || (!live && !p.engine.decode);
+    note.textContent = !live
+      ? "Esta pista suena directo, sin ecualizador, efectos ni visualizador: es muy larga o el Mac no la pudo preparar."
+      : p.engine.decode
+        ? "En la app de Mac las radios suenan sin ecualizador ni efectos, para que la velocidad sea exacta. El visualizador sí se mueve."
+        : "Esta emisora no permite ecualizar ni ver el espectro (su servidor no lo autoriza). Suena normal.";
     syncVis();
   });
 

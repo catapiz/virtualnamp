@@ -17,7 +17,7 @@
  * AudioBufferSourceNode (velocidad exacta, con ecualizador); las radios van por la vía directa.
  */
 import { Emitter } from "./emitter";
-import { takeFrames } from "./frames";
+import { mp3Audio, takeFrames } from "./frames";
 import { DEFAULT_FX, Effects, type FxState } from "./effects";
 import { EQ_BANDS, type EqState } from "./eq";
 import { levelGainDb } from "./level";
@@ -34,6 +34,33 @@ type Events = {
   video: boolean; // true = lo que suena tiene imagen
   format: { khz: number; channels: number }; // datos del audio decodificado
 };
+
+function decodeOnce(ctx: BaseAudioContext, data: ArrayBuffer): Promise<AudioBuffer> {
+  return new Promise<AudioBuffer>((resolve, reject) => {
+    // Forma con callbacks: la única que entiende el WebKit de Mac antiguos.
+    const pr = ctx.decodeAudioData(data, resolve, reject);
+    pr?.catch?.(reject);
+  });
+}
+
+/**
+ * Decodifica un archivo completo. En los MP3 prueba primero solo el audio (sin la etiqueta con la
+ * carátula, que hace fallar a algunos Mac) y, si no resulta, el archivo tal cual.
+ */
+async function decodeAudio(ctx: BaseAudioContext, data: Uint8Array, video: boolean): Promise<AudioBuffer> {
+  const audio = video ? null : mp3Audio(data);
+  const tries = audio ? [audio, data] : [data];
+  let last: unknown;
+  for (const t of tries) {
+    try {
+      // decodeAudioData se queda con los datos: se le pasa una copia.
+      return await decodeOnce(ctx, t.slice().buffer);
+    } catch (e) {
+      last = e;
+    }
+  }
+  throw last;
+}
 
 /** Bytes de radio que se juntan para cada pedazo que analiza el visualizador (modo decode). */
 const SIDE_CHUNK = 24 * 1024;
@@ -359,13 +386,9 @@ export class AudioEngine extends Emitter<Events> {
         this.bufUrl = "";
         const res = await fetch(src);
         if (!res.ok) throw new Error(String(res.status));
-        const data = await res.arrayBuffer();
+        const data = new Uint8Array(await res.arrayBuffer());
         if (token !== this.token) return false;
-        const buf = await new Promise<AudioBuffer>((resolve, reject) => {
-          // Forma con callbacks: la única que entiende el WebKit de Mac antiguos.
-          const pr = ctx.decodeAudioData(data, resolve, reject);
-          pr?.catch?.(reject);
-        });
+        const buf = await decodeAudio(ctx, data, video);
         if (token !== this.token) return false;
         this.buf = buf;
         this.bufUrl = src;
@@ -791,6 +814,16 @@ export class AudioEngine extends Emitter<Events> {
       // Se conserva la canción decodificada para volver a darle play sin esperar.
       this.stopNode();
       this.bufOffset = 0;
+      // La imagen del video también se detiene y vuelve al comienzo.
+      const v = this.picture;
+      if (v) {
+        v.pause();
+        try {
+          v.currentTime = 0;
+        } catch {
+          /* sin datos */
+        }
+      }
     } else this.unload();
     this.setState("stopped");
     this.emit("time", 0);
@@ -896,12 +929,7 @@ export class AudioEngine extends Emitter<Events> {
       if (!buf) {
         const res = await fetch(src);
         if (!res.ok) return null;
-        const data = await res.arrayBuffer();
-        const ctx = this.ctx;
-        buf = await new Promise<AudioBuffer>((resolve, reject) => {
-          const pr = ctx.decodeAudioData(data, resolve, reject);
-          pr?.catch?.(reject);
-        });
+        buf = await decodeAudio(this.ctx, new Uint8Array(await res.arrayBuffer()), false);
       }
       const chs = Array.from({ length: buf.numberOfChannels }, (_, i) => buf!.getChannelData(i));
       return levelGainDb(chs);

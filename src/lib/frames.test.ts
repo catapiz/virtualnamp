@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { findFrame, frameLength, takeFrames } from "./frames";
+import { findFrame, frameLength, mp3Audio, takeFrames } from "./frames";
 
 /** Cuadro MP3 (MPEG-1 capa III, 128 kbps, 44,1 kHz) de 417 bytes. */
 function mp3Frame(): Uint8Array {
@@ -56,5 +56,18 @@ describe("cuadros de radio", () => {
     const b = join(...Array.from({ length: 8 }, () => aacFrame(371)));
     expect(takeFrames(b, 700)!.piece.length).toBe(371 * 2);
     expect(takeFrames(new Uint8Array(5000).fill(0x4f), 100)).toBeNull();
+  });
+
+  it("quita las etiquetas ID3 de un MP3 y deja solo el audio", () => {
+    const tag = new Uint8Array(10 + 300);
+    tag.set([0x49, 0x44, 0x33, 3, 0, 0, 0, 0, 2, 44]); // 2*128 + 44 = 300 bytes
+    const v1 = new Uint8Array(128);
+    v1.set([0x54, 0x41, 0x47]);
+    const audio = join(mp3Frame(), mp3Frame(), mp3Frame());
+    const out = mp3Audio(join(tag, audio, v1))!;
+    expect(out.length).toBe(audio.length);
+    expect(frameLength(out, 0)).toBe(417);
+    expect(mp3Audio(audio)).toBeNull(); // nada que quitar
+    expect(mp3Audio(new Uint8Array(2000).fill(1))).toBeNull(); // no es MP3
   });
 });

@@ -77,3 +77,25 @@ export function takeFrames(b: Uint8Array, min: number): { piece: Uint8Array; res
   }
   return { piece: b.slice(start, i), rest: b.slice(i) };
 }
+
+/**
+ * Solo el audio de un MP3: sin la etiqueta ID3v2 del comienzo (donde va la carátula) ni la ID3v1
+ * del final. Algunos Mac no logran decodificar MP3 con etiquetas grandes. Devuelve `null` si el
+ * archivo no tiene nada que quitar o no parece un MP3.
+ */
+export function mp3Audio(b: Uint8Array): Uint8Array | null {
+  let start = 0;
+  // Puede haber más de una etiqueta seguida.
+  while (b.length > start + 10 && b[start] === 0x49 && b[start + 1] === 0x44 && b[start + 2] === 0x33) {
+    const size = ((b[start + 6] & 0x7f) << 21) | ((b[start + 7] & 0x7f) << 14) | ((b[start + 8] & 0x7f) << 7) | (b[start + 9] & 0x7f);
+    start += 10 + size + (b[start + 5] & 0x10 ? 10 : 0);
+  }
+  if (start >= b.length) return null;
+  // Desde el primer cuadro (algunos programas dejan relleno después de la etiqueta).
+  const first = frameLength(b, start) ? start : findFrame(b.subarray(0, Math.min(b.length, start + 256 * 1024)), start);
+  if (first < 0) return null;
+  let end = b.length;
+  if (end - 128 > first && b[end - 128] === 0x54 && b[end - 127] === 0x41 && b[end - 126] === 0x47) end -= 128;
+  if (first === 0 && end === b.length) return null;
+  return b.subarray(first, end);
+}
