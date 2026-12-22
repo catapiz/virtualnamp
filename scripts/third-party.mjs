@@ -24,6 +24,7 @@ const OUT = join(ROOT, "THIRD_PARTY_NOTICES.md");
 const COPIES = [
   ["THIRD_PARTY_NOTICES.md", "public/legal/licencias.md"],
   ["PRIVACIDAD.md", "public/legal/privacidad.md"],
+  ["LICENSE", "public/legal/licencia.md"],
 ];
 
 /**

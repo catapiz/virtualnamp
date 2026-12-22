@@ -3,6 +3,11 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); las versiones siguen
 [Versionado Semántico](https://semver.org/lang/es/).
 
+## 1.8.1
+### Agregado
+- El código de VirtualNamp se publica con licencia MIT (archivo LICENSE, también en
+  ⚙ Ajustes → Acerca de).
+
 ## 1.8.0
 ### Agregado
 - **App para Windows**: instalador `.exe` (para tu usuario, sin pedir administrador) y `.msi`.

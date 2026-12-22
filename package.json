@@ -1,7 +1,7 @@
 {
   "name": "virtualnamp",
   "private": true,
-  "version": "1.8.0",
+  "version": "1.8.1",
   "type": "module",
   "description": "Reproductor de música y radios por internet (web, PWA y Android)",
   "scripts": {
@@ -34,7 +34,7 @@
     "vite": "^7.3.8",
     "vitest": "^5.1.2"
   },
-  "license": "UNLICENSED",
+  "license": "MIT",
   "overrides": {
     "plist": "^5.1.0"
   }

@@ -5,6 +5,7 @@ import { ask, toast } from "./dom";
 const DOCS = {
   privacidad: { title: "Aviso de privacidad", url: "/legal/privacidad.md" },
   licencias: { title: "Licencias de terceros", url: "/legal/licencias.md" },
+  licencia: { title: "Licencia de VirtualNamp (MIT)", url: "/legal/licencia.md" },
 } as const;
 
 export type LegalDoc = keyof typeof DOCS;

@@ -299,11 +299,16 @@ android/                   Proyecto Android (Capacitor)
 | [PRIVACIDAD.md](PRIVACIDAD.md) | Qué datos usa la app, dónde quedan y a quién se conecta (también en la app) |
 | [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) | Licencias de todo el código y las fuentes de terceros (también en la app) |
 | [CHANGELOG.md](CHANGELOG.md) | Cambios de cada versión |
+| [LICENSE](LICENSE) | Licencia del código de VirtualNamp (MIT) |
 
 VirtualNamp es un proyecto independiente: no está afiliado ni respaldado por Winamp ni por sus
 dueños, y no incluye gráficos, sonidos ni código de otros reproductores. Las marcas mencionadas
 pertenecen a sus titulares. La app reproduce los archivos de cada persona y emisoras públicas; no
 graba ni descarga radios.
+
+El código de VirtualNamp es abierto, con licencia [MIT](LICENSE): cualquiera puede usarlo,
+modificarlo y distribuirlo, también con fines comerciales, siempre que conserve el aviso de
+copyright y la licencia. Se entrega "tal cual", sin garantías.
 
 Todos los componentes de terceros tienen licencias permisivas (MIT, Apache 2.0, BSD, ISC, OFL,
 entre otras); la compilación de GitHub falla si entra uno con una licencia no aprobada.
