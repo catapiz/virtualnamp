@@ -117,6 +117,14 @@ export class Player extends Emitter<PlayerEvents> {
       }
     });
     e.on("ended", () => this.next(true));
+    // Un archivo que resultó tener imagen (un .webm, por ejemplo) queda marcado como video.
+    e.on("video", (has) => {
+      const cur = this.current?.item;
+      if (has && cur?.kind === "track" && !cur.track.video) {
+        cur.track.video = true;
+        this.library.update(cur.track.id, { video: true });
+      }
+    });
     e.on("error", (msg) => {
       this.error = msg;
       this.emit("toast", msg);
@@ -257,7 +265,7 @@ export class Player extends Emitter<PlayerEvents> {
       if (media.revoke) this.objectUrl = media.url;
       const tr = item.track;
       this.engine.prepareLevel(this.settings.level ? (tr.gainDb ?? 0) : 0);
-      const loaded = this.engine.load(media.url, false, media.url, tr.size, tr.duration);
+      const loaded = this.engine.load(media.url, false, media.url, tr.size, tr.duration, !!tr.video || media.type?.startsWith("video/"));
       if (this.settings.level && tr.gainDb == null) void loaded.then((ok) => ok && this.measure(token, tr, media.url));
       // Carátula y datos exactos del archivo, sin frenar el arranque.
       if (/\.mp3$/i.test(item.track.name) || media.type === "audio/mpeg") {

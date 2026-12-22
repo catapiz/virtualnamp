@@ -14,6 +14,18 @@
     <div id="app" class="layout">
       <!-- ============ Ventana principal ============ -->
       <div class="col col-left">
+        <section class="win" id="win-video" aria-label="Video" hidden>
+          <header class="titlebar">
+            <span class="grip"></span>
+            <span class="wtitle">VIDEO</span>
+            <span class="grip"></span>
+            <span class="wbtns">
+              <button class="tb-btn" id="vid-full" title="Pantalla completa (doble clic en el video)">▣</button>
+              <button class="tb-btn" id="vid-close" title="Ocultar el video (sigue sonando)">✕</button>
+            </span>
+          </header>
+          <div class="video-box" id="video-box"><div class="vid-hint">Doble clic: pantalla completa · Esc: salir</div></div>
+        </section>
         <section class="win" id="win-main" aria-label="Reproductor">
           <header class="titlebar">
             <span class="tb-logo" aria-hidden="true"></span>
@@ -279,7 +291,7 @@
       </form>
     </dialog>
 
-    <input type="file" id="file-audio" accept="audio/*,.mp3,.m4a,.aac,.ogg,.opus,.flac,.wav" multiple hidden />
+    <input type="file" id="file-audio" accept="audio/*,video/*,.mp3,.m4a,.aac,.ogg,.opus,.flac,.wav,.mp4,.m4v,.mov,.mkv,.webm" multiple hidden />
     <input type="file" id="file-dir" multiple hidden webkitdirectory />
     <input type="file" id="file-import" accept=".json,.m3u,.m3u8,.pls,application/json,audio/x-mpegurl,audio/x-scpls,text/plain" hidden />
 

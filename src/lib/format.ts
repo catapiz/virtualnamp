@@ -48,8 +48,16 @@ export function formatBytes(n: number): string {
 
 export const AUDIO_EXT = /\.(mp3|m4a|aac|ogg|oga|opus|flac|wav|weba|webm)$/i;
 
+/** Videos que los navegadores suelen poder reproducir (el sonido y la imagen). */
+export const VIDEO_EXT = /\.(mp4|m4v|mov|mkv|ogv)$/i;
+
+/** Canción o video que se puede agregar a la biblioteca. */
 export function isAudioName(name: string): boolean {
-  return AUDIO_EXT.test(name);
+  return AUDIO_EXT.test(name) || VIDEO_EXT.test(name);
+}
+
+export function isVideoName(name: string): boolean {
+  return VIDEO_EXT.test(name);
 }
 
 /**

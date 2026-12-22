@@ -25,7 +25,9 @@ use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, Wry};
 use tiny_http::{Header, Method, Request, Response, Server, StatusCode};
 
-const AUDIO_EXT: &[&str] = &["mp3", "m4a", "aac", "ogg", "oga", "opus", "flac", "wav", "weba", "webm"];
+const AUDIO_EXT: &[&str] = &[
+    "mp3", "m4a", "aac", "ogg", "oga", "opus", "flac", "wav", "weba", "webm", "mp4", "m4v", "mov", "mkv", "ogv",
+];
 const MAX_DEPTH: usize = 16;
 const MAX_FILES: usize = 100_000;
 /// Puerto fijo: el navegador interno guarda los datos (biblioteca, radios, ajustes) por origen,
@@ -177,7 +179,12 @@ fn mime_for(p: &Path) -> &'static str {
         Some("opus") => "audio/ogg; codecs=opus",
         Some("flac") => "audio/flac",
         Some("wav") => "audio/wav",
-        Some("weba") | Some("webm") => "audio/webm",
+        Some("weba") => "audio/webm",
+        Some("webm") => "video/webm",
+        Some("mp4") | Some("m4v") => "video/mp4",
+        Some("mov") => "video/quicktime",
+        Some("mkv") => "video/x-matroska",
+        Some("ogv") => "video/ogg",
         _ => "application/octet-stream",
     }
 }

@@ -1456,6 +1456,7 @@ body.native .titlebar { cursor: default; }
 body.shade #win-main > :not(.titlebar),
 body.shade #win-eq,
 body.shade #win-fx,
+body.shade #win-video:not(.vfull),
 body.shade .col-right { display: none !important; }
 body.shade #win-main { padding-bottom: 0; }
 body.shade #win-main .titlebar { height: 20px; margin-bottom: 0; }
@@ -1589,3 +1590,34 @@ body.shade .shade-bar {
 .bv-title b { display: block; font-size: 22px; }
 .bv-title.show { animation: bv-title 6s ease forwards; }
 @keyframes bv-title { 0% { opacity: 0; } 8% { opacity: 1; } 75% { opacity: 1; } 100% { opacity: 0; } }
+
+/* ---------- Ventana de video ---------- */
+.video-box {
+  position: relative;
+  background: #000;
+  aspect-ratio: 16 / 9;
+  max-height: 46vh;
+  width: 100%;
+  border: 1px solid #000;
+  box-shadow: 1px 1px 0 var(--edge-hi);
+  overflow: hidden;
+  cursor: pointer;
+}
+.video-box video { width: 100%; height: 100%; object-fit: contain; display: block; background: #000; }
+.vid-hint {
+  position: absolute;
+  right: 6px;
+  bottom: 5px;
+  font: 700 9px var(--ui);
+  color: rgba(255, 255, 255, 0.55);
+  text-shadow: 0 1px 2px #000;
+  opacity: 0;
+  transition: opacity 0.3s;
+  pointer-events: none;
+}
+.video-box:hover .vid-hint { opacity: 1; }
+#win-video.vfull { position: fixed; inset: 0; z-index: 58; padding: 0; margin: 0; border: 0; border-radius: 0; background: #000; }
+#win-video.vfull .titlebar { display: none; }
+#win-video.vfull .video-box { max-height: none; height: 100%; aspect-ratio: auto; border: 0; box-shadow: none; }
+#media-holder { display: none; }
+.badge.vid { color: #ffd23c; border-color: rgba(255, 210, 60, 0.5); }

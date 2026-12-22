@@ -4,6 +4,7 @@
  * lo que deja estelas. Si no hay audio que analizar (pausa o radio sin permiso) se anima solo.
  */
 import { isDesktop } from "../lib/desktop";
+import { setFullscreen } from "./fullscreen";
 import type { Player } from "../lib/player";
 import { BIG_VIS, type BigVisMode } from "../lib/settings";
 import { $, esc } from "./dom";
@@ -270,17 +271,7 @@ export function openBigVis(p: Player): void {
   const offTrack = p.on("track", renderTitle);
   addEventListener("resize", size);
 
-  async function fullscreen(on: boolean): Promise<void> {
-    try {
-      if (isDesktop) {
-        const { getCurrentWindow } = await import("@tauri-apps/api/window");
-        await getCurrentWindow().setFullscreen(on);
-      } else if (on) await document.documentElement.requestFullscreen?.();
-      else if (document.fullscreenElement) await document.exitFullscreen();
-    } catch {
-      /* sin pantalla completa: se ve en la ventana */
-    }
-  }
+  const fullscreen = setFullscreen;
   const onFs = () => {
     if (!isDesktop && !document.fullscreenElement && openNow) close();
   };

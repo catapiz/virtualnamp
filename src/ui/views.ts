@@ -100,7 +100,7 @@ function mountLibrary(p: Player) {
     return `<div class="row${cur}" data-k="${esc(t.id)}">
       <span class="n">${i + 1}.</span>
       <span class="t"><span class="ti">${esc(t.title)}</span><span class="ar">${esc(sub)}</span></span>
-      <span class="d">${formatTime(t.duration)}</span>
+      ${t.video ? `<span class="badge vid" title="Video">VIDEO</span>` : ""}<span class="d">${formatTime(t.duration)}</span>
       <span class="acts">
         <button data-a="fav" class="${t.fav ? "fav-on" : "hov"}" title="${t.fav ? "Quitar de favoritas" : "Marcar como favorita"}" aria-label="Favorita">${t.fav ? "★" : "☆"}</button>
         <button data-a="add" class="hov" title="Añadir a la lista" aria-label="Añadir a la lista">＋</button>

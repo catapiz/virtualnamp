@@ -8,12 +8,15 @@
  * - "desktop": carpetas del computador en la app de escritorio (Mac y Linux).
  */
 import { dbDelete, dbGet, dbGetAll, dbPut, dbPutMany, dbClear } from "./db";
-import { isAudioName, parseFileName, uid } from "./format";
+import { isAudioName, isVideoName, parseFileName, uid } from "./format";
 import { readMeta, readWavMeta, type AudioMeta, type ByteSource } from "./id3";
 import { NampMedia, nativeFileUrl, type NativeTrack } from "./native";
 import * as desk from "./desktop";
 
 export type TrackSource = "fs" | "idb" | "mem" | "native" | "desktop";
+
+/** Archivos más grandes que esto (videos, sobre todo) no se copian dentro de la app web. */
+const MAX_COPY_BYTES = 300 * 1024 * 1024;
 
 export interface Track {
   id: string;
@@ -35,6 +38,8 @@ export interface Track {
   mtime: number;
   added: number;
   fav?: boolean;
+  /** true si es un video (se ve en la ventana de video). */
+  video?: boolean;
   /** Ajuste (dB) para nivelar el volumen con las demás canciones, una vez medido. */
   gainDb?: number;
   /** Veces escuchada (cuenta al pasar la mitad o 30 s) y cuándo fue la última. */
@@ -362,7 +367,7 @@ export class Library {
 
   /** `ids`: las canciones elegidas que quedaron en la biblioteca (nuevas o que ya estaban), en orden. */
   async importFiles(files: File[], persist: boolean): Promise<{ added: number; skipped: number; error?: string; ids: string[] }> {
-    const audio = files.filter((f) => isAudioName(f.name) || f.type.startsWith("audio/"));
+    const audio = files.filter((f) => isAudioName(f.name) || f.type.startsWith("audio/") || f.type.startsWith("video/"));
     let added = 0;
     let skipped = files.length - audio.length;
     let error: string | undefined;
@@ -382,14 +387,17 @@ export class Library {
         this.progress.done++;
         continue;
       }
-      const id = `${persist ? "idb" : "mem"}:${uid()}`;
+      // Los videos muy grandes no se copian dentro de la app (llenarían el espacio): suenan esta vez.
+      const keep = persist && f.size <= MAX_COPY_BYTES;
+      const id = `${keep ? "idb" : "mem"}:${uid()}`;
       try {
-        if (persist) await dbPut("blobs", f, id);
+        if (keep) await dbPut("blobs", f, id);
         else this.memFiles.set(id, f);
         const meta = await safeMeta(f, f.name, f.type);
-        const t = buildTrack({ id, source: persist ? "idb" : "mem", path, name: f.name, size: f.size, mtime: f.lastModified }, meta);
+        const t = buildTrack({ id, source: keep ? "idb" : "mem", path, name: f.name, size: f.size, mtime: f.lastModified }, meta);
+        if (f.type.startsWith("video/")) t.video = true;
         this.tracks.set(id, t);
-        if (persist) await dbPut("tracks", t);
+        if (keep) await dbPut("tracks", t);
         have.set(key(path, f.size), id);
         ids.push(id);
         added++;
@@ -615,6 +623,7 @@ export function buildTrack(
     album: meta.album || (folders.length ? folders[folders.length - 1] : ""),
     track: meta.track ?? fromName.track,
     year: meta.year,
+    video: isVideoName(base.name) || undefined,
     duration: meta.duration ?? prev?.duration,
     bitrate: meta.bitrate,
     sampleRate: meta.sampleRate,

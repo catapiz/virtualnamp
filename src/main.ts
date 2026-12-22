@@ -1,4 +1,5 @@
 import "./styles.css";
+import { mountVideo } from "./ui/videoWindow";
 import { openBigVis } from "./ui/bigVis";
 import { showInfo } from "./ui/infoDialog";
 import { isDesktop } from "./lib/desktop";
@@ -56,6 +57,7 @@ vis = mountMainWindow(p, () => void views.openAndPlay());
 applyTheme();
 mountEq(p);
 mountFx(p);
+mountVideo(p);
 views = mountViews(p);
 renderSettings = mountSettings(p);
 p.on("toast", (m) => toast(m));

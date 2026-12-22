@@ -30,6 +30,7 @@ type Events = {
   ended: void;
   error: string;
   route: boolean; // true = con Web Audio (ecualizador y visualizador disponibles)
+  video: boolean; // true = lo que suena tiene imagen
 };
 
 const RECONNECT_TRIES = 3;
@@ -38,13 +39,13 @@ const MAX_DECODE_SECONDS = 25 * 60;
 const MAX_DECODE_BYTES = 120 * 1024 * 1024;
 
 export class AudioEngine extends Emitter<Events> {
-  private graphEls: HTMLAudioElement[];
+  private graphEls: HTMLVideoElement[];
   private gIdx = 0;
-  readonly plainEl: HTMLAudioElement;
+  readonly plainEl: HTMLVideoElement;
   /** Ganancias por elemento con Web Audio: transición y nivel. */
   private chan: GainNode[] = [];
   private lvl: GainNode[] = [];
-  private el: HTMLAudioElement;
+  private el: HTMLVideoElement;
   private ctx?: AudioContext;
   private preamp?: GainNode;
   private filters: BiquadFilterNode[] = [];
@@ -71,7 +72,7 @@ export class AudioEngine extends Emitter<Events> {
   /** La próxima `load` hace transición de estos segundos (lo pide el reproductor). */
   fadeNext = 0;
   private fadeIn = 0;
-  private outgoing?: { el?: HTMLAudioElement; node?: AudioBufferSourceNode; fade: GainNode; extra?: GainNode; timer: number };
+  private outgoing?: { el?: HTMLVideoElement; node?: AudioBufferSourceNode; fade: GainNode; extra?: GainNode; timer: number };
   private bufFade?: GainNode;
   private bufLevel?: GainNode;
 
@@ -96,7 +97,7 @@ export class AudioEngine extends Emitter<Events> {
   }
 
   /** Elemento con Web Audio que toca ahora (o el que se usará). */
-  get graphEl(): HTMLAudioElement {
+  get graphEl(): HTMLVideoElement {
     return this.graphEls[this.gIdx];
   }
 
@@ -127,13 +128,27 @@ export class AudioEngine extends Emitter<Events> {
     return Number.isFinite(d) ? d : 0;
   }
 
-  get element(): HTMLAudioElement {
+  get element(): HTMLVideoElement {
     return this.el;
   }
 
-  private makeEl(cors: boolean): HTMLAudioElement {
-    const el = new Audio();
+  /** true si lo que suena tiene imagen (un video). */
+  get hasVideo(): boolean {
+    return !this.buffered && this.el.videoWidth > 0 && !!this.el.getAttribute("src");
+  }
+
+  private makeEl(cors: boolean): HTMLVideoElement {
+    // Elementos <video>: sirven igual para canciones y además muestran la imagen de los videos.
+    // Viven en el documento (ocultos) para poder moverlos a la ventana de video sin que se pausen.
+    const el = document.createElement("video");
     el.preload = "auto";
+    el.playsInline = true;
+    el.setAttribute("playsinline", "");
+    mediaHolder().append(el);
+    const vid = () => el === this.el && this.emit("video", this.hasVideo);
+    el.addEventListener("loadedmetadata", vid);
+    el.addEventListener("resize", vid);
+    el.addEventListener("emptied", vid);
     if (cors) el.crossOrigin = "anonymous";
     el.volume = this.volume ?? 0.8;
     el.addEventListener("timeupdate", () => el === this.el && this.emit("time", el.currentTime));
@@ -241,7 +256,7 @@ export class AudioEngine extends Emitter<Events> {
    * `direct` es la dirección original de una radio cuando `src` pasa por un intermediario (app de
    * escritorio): si el intermediario falla, se intenta directo sin Web Audio.
    */
-  async load(src: string, live: boolean, direct = src, sizeHint = 0, durationHint = 0): Promise<boolean> {
+  async load(src: string, live: boolean, direct = src, sizeHint = 0, durationHint = 0, video = false): Promise<boolean> {
     const token = ++this.token;
     const fade = this.fadeNext;
     this.fadeNext = 0;
@@ -256,7 +271,8 @@ export class AudioEngine extends Emitter<Events> {
     const blocked = live && this.corsBlocked.has(this.routeKey(direct));
     if (blocked) src = direct;
     if (this.decode && !live) {
-      const small = (!sizeHint || sizeHint <= MAX_DECODE_BYTES) && (!durationHint || durationHint <= MAX_DECODE_SECONDS);
+      // Los videos no: hay que mostrar la imagen, así que van directo.
+      const small = !video && (!sizeHint || sizeHint <= MAX_DECODE_BYTES) && (!durationHint || durationHint <= MAX_DECODE_SECONDS);
       if (small && !this.compat && this.ensureGraph()) {
         this.src = src;
         this.live = false;
@@ -465,7 +481,7 @@ export class AudioEngine extends Emitter<Events> {
     }
   }
 
-  private async start(el: HTMLAudioElement, src: string, token: number): Promise<boolean> {
+  private async start(el: HTMLVideoElement, src: string, token: number): Promise<boolean> {
     el.src = src;
     el.volume = this.volume;
     this.applyRate(el);
@@ -633,9 +649,9 @@ export class AudioEngine extends Emitter<Events> {
     this.applyRate(this.el);
   }
 
-  private applyRate(el: HTMLAudioElement): void {
+  private applyRate(el: HTMLVideoElement): void {
     const r = this.live ? 1 : this.rate;
-    const a = el as HTMLAudioElement & { webkitPreservesPitch?: boolean };
+    const a = el as HTMLVideoElement & { webkitPreservesPitch?: boolean };
     a.preservesPitch = true;
     a.webkitPreservesPitch = true;
     el.defaultPlaybackRate = r;
@@ -728,4 +744,16 @@ export class AudioEngine extends Emitter<Events> {
     }
     return total;
   }
+}
+
+/** Contenedor oculto de los elementos de audio y video. */
+function mediaHolder(): HTMLElement {
+  let h = document.getElementById("media-holder");
+  if (!h) {
+    h = document.createElement("div");
+    h.id = "media-holder";
+    h.hidden = true;
+    document.body.append(h);
+  }
+  return h;
 }

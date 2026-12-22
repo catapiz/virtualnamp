@@ -44,7 +44,7 @@ export async function pickFolder(defaultPath?: string): Promise<string | null> {
   return typeof r === "string" ? r : null;
 }
 
-const AUDIO_EXTENSIONS = ["mp3", "m4a", "aac", "ogg", "oga", "opus", "flac", "wav", "weba", "webm"];
+const AUDIO_EXTENSIONS = ["mp3", "m4a", "aac", "ogg", "oga", "opus", "flac", "wav", "weba", "webm", "mp4", "m4v", "mov", "mkv", "ogv"];
 
 /** Selector nativo de archivos de audio (varios a la vez). */
 export async function pickAudioFiles(defaultPath?: string): Promise<string[]> {
@@ -52,7 +52,7 @@ export async function pickAudioFiles(defaultPath?: string): Promise<string[]> {
     multiple: true,
     defaultPath,
     title: "Elige tus canciones",
-    filters: [{ name: "Audio", extensions: AUDIO_EXTENSIONS }],
+    filters: [{ name: "Música y video", extensions: AUDIO_EXTENSIONS }],
   });
   if (!r) return [];
   return Array.isArray(r) ? r : [r];
