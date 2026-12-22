@@ -1313,6 +1313,7 @@ body.native .titlebar { cursor: default; }
   border-top: 1px solid var(--label-shadow);
   padding-top: 6px;
 }
+.fx-list > .fx-sep:first-child { margin-top: 0; border-top: 0; padding-top: 0; }
 .fx-foot { display: flex; align-items: center; gap: 8px; margin-top: 7px; }
 .fx-note { font: 11px/1.3 var(--ui); color: var(--label); text-shadow: 1px 1px 0 var(--label-shadow); }
 #win-fx[hidden] { display: none; }

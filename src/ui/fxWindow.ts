@@ -2,7 +2,7 @@
  * Ventana de efectos: reverberación, eco, graves, amplitud estéreo, normalizador, karaoke, trémolo
  * y canales; y abajo, opciones de reproducción: transición, velocidad y nivelar volumen.
  */
-import { STEREO_FX, type FxState } from "../lib/effects";
+import { applyPreset, FX_PRESETS, STEREO_FX, type FxState } from "../lib/effects";
 import type { Player } from "../lib/player";
 import { $, toast } from "./dom";
 
@@ -13,16 +13,23 @@ interface Row {
   title: string;
   slider?: { fmt: (v: number) => string };
   select?: { prop: "size" | "time" | "speed" | "mode"; opts: Array<[string, string]> };
+  /** Título de sección antes de esta fila. */
+  group?: string;
   desc?: string;
 }
 
 const ROWS: Row[] = [
-  { key: "reverb", label: "REVERB", title: "Reverberación: como si sonara en un salón", slider: { fmt: pct }, select: { prop: "size", opts: [["cuarto", "Cuarto"], ["sala", "Sala"], ["catedral", "Catedral"]] } },
+  { key: "reverb", group: "AMBIENTE", label: "REVERB", title: "Reverberación: como si sonara en un salón", slider: { fmt: pct }, select: { prop: "size", opts: [["cuarto", "Cuarto"], ["sala", "Sala"], ["catedral", "Catedral"]] } },
   { key: "echo", label: "ECO", title: "Eco: repite el sonido unos instantes después", slider: { fmt: pct }, select: { prop: "time", opts: [["corto", "Corto"], ["medio", "Medio"], ["largo", "Largo"]] } },
-  { key: "bass", label: "GRAVES", title: "Refuerzo de graves", slider: { fmt: (v) => `+${Math.round(v * 12)} dB` } },
-  { key: "wide", label: "ESTÉREO", title: "Amplía la separación entre izquierda y derecha", slider: { fmt: pct } },
-  { key: "normalize", label: "COMPRESOR", title: "Compresor: acerca el volumen de las partes suaves y las fuertes de una canción", desc: "Suaves y fuertes parejas" },
+  { key: "chorus", label: "CORO", title: "Coro: suma una copia que oscila apenas, como varias voces o guitarras a la vez", slider: { fmt: pct }, select: { prop: "speed", opts: [["lento", "Lento"], ["medio", "Medio"], ["rapido", "Rápido"]] } },
+  { key: "bass", group: "TONO", label: "GRAVES", title: "Refuerzo de graves", slider: { fmt: (v) => `+${Math.round(v * 12)} dB` } },
+  { key: "treble", label: "AGUDOS", title: "Refuerzo de agudos: más brillo y detalle", slider: { fmt: (v) => `+${Math.round(v * 12)} dB` } },
+  { key: "distortion", label: "DISTORS.", title: "Distorsión: satura el sonido, como un amplificador al máximo", slider: { fmt: pct } },
+  { key: "lofi", label: "RADIO", title: "Sonido de radio antigua, teléfono o disco de vinilo", desc: "Sonido de época", select: { prop: "mode", opts: [["am", "Radio AM"], ["telefono", "Teléfono"], ["vinilo", "Vinilo"]] } },
+  { key: "normalize", label: "COMPRES.", title: "Compresor: acerca el volumen de las partes suaves y las fuertes de una canción", desc: "Suaves y fuertes parejas" },
+  { key: "wide", group: "ESPACIO", label: "ESTÉREO", title: "Amplía la separación entre izquierda y derecha", slider: { fmt: pct } },
   { key: "karaoke", label: "KARAOKE", title: "Quita la voz (lo que suena en el centro). Funciona mejor con grabaciones de estudio", desc: "Quita la voz" },
+  { key: "spin", label: "GIRO 8D", title: "Audio 8D: el sonido da vueltas alrededor de tu cabeza (mejor con audífonos)", slider: { fmt: pct }, select: { prop: "speed", opts: [["lento", "Lento"], ["medio", "Medio"], ["rapido", "Rápido"]] } },
   { key: "tremolo", label: "TRÉMOLO", title: "Trémolo: el volumen sube y baja rítmicamente", slider: { fmt: pct }, select: { prop: "speed", opts: [["lento", "Lento"], ["medio", "Medio"], ["rapido", "Rápido"]] } },
   { key: "channels", label: "CANALES", title: "Mono (los dos lados iguales) o invertir izquierda y derecha", desc: "Mezcla de lados", select: { prop: "mode", opts: [["mono", "Mono"], ["invertir", "Invertir"]] } },
 ];
@@ -41,7 +48,7 @@ export function mountFx(p: Player): void {
     const sel = r.select
       ? `<select data-k="${r.key}" data-p="${r.select.prop}" aria-label="${r.label}">${r.select.opts.map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select>`
       : `<span></span>`;
-    return `<div class="fx-row" data-row="${r.key}">
+    return `${r.group ? `<div class="fx-sep">${r.group}</div>` : ""}<div class="fx-row" data-row="${r.key}">
       <button class="tog" data-on="${r.key}" title="${r.title}">${r.label}</button>
       ${sl}
       <span class="fx-val" data-v="${r.key}"></span>
@@ -79,6 +86,17 @@ export function mountFx(p: Player): void {
     if (t.tagName !== "SELECT") return;
     update(t.dataset.k as Key, { [t.dataset.p!]: t.value, on: true });
   });
+  const presets = $<HTMLSelectElement>("#fx-preset");
+  presets.innerHTML = `<option value="">Ambientes…</option>${Object.entries(FX_PRESETS)
+    .map(([k, v]) => `<option value="${k}">${v.label}</option>`)
+    .join("")}`;
+  presets.onchange = () => {
+    const k = presets.value;
+    presets.value = "";
+    if (!k) return;
+    p.set("fx", applyPreset(fx(), k));
+    toast(`Ambiente: ${FX_PRESETS[k].label}`);
+  };
   $("#fx-off").onclick = () => {
     const off = Object.fromEntries(Object.entries(fx()).map(([k, v]) => [k, { ...v, on: false }])) as unknown as FxState;
     p.set("fx", off);
