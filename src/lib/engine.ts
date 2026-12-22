@@ -17,6 +17,7 @@
  * AudioBufferSourceNode (velocidad exacta, con ecualizador); las radios van por la vía directa.
  */
 import { Emitter } from "./emitter";
+import { takeFrames } from "./frames";
 import { DEFAULT_FX, Effects, type FxState } from "./effects";
 import { EQ_BANDS, type EqState } from "./eq";
 import { levelGainDb } from "./level";
@@ -63,6 +64,7 @@ export class AudioEngine extends Emitter<Events> {
   sideActive = false;
   /** Modo decode: video que se muestra en silencio, sincronizado con el audio decodificado. */
   private picture?: HTMLVideoElement;
+  private pictureSeek = 0;
 
   state: EngineState = "stopped";
   live = false;
@@ -454,17 +456,27 @@ export class AudioEngine extends Emitter<Events> {
       return;
     }
     const t = this.currentTime;
+    // Mientras busca o junta datos no se le pide nada más: cada salto en Mac tarda y, si se
+    // repiten, la imagen se queda congelada.
+    if (v.seeking && !hard) return;
     const diff = (v.currentTime || 0) - t;
-    if (hard || Math.abs(diff) > 0.35) {
-      try {
-        v.currentTime = t;
-      } catch {
-        /* aún sin datos */
+    const now = performance.now();
+    const far = Math.abs(diff) > 1.5 && now - this.pictureSeek > 4000;
+    if (hard || far) {
+      if (Math.abs(diff) > 0.15 || hard) {
+        try {
+          v.currentTime = t;
+          this.pictureSeek = now;
+        } catch {
+          /* aún sin datos */
+        }
       }
-      v.playbackRate = this.rate;
-    } else {
-      // Pequeñas diferencias: se corrigen acelerando o frenando apenas la imagen.
-      v.playbackRate = this.rate * (1 - Math.max(-0.05, Math.min(0.05, diff * 0.5)));
+      if (v.playbackRate !== this.rate) v.playbackRate = this.rate;
+    } else if (v.readyState >= 3) {
+      // Diferencias chicas: se corrigen acelerando o frenando apenas la imagen (hasta 10 %).
+      // Solo si cambia de verdad: en Mac cada cambio de ritmo reinicia el reproductor de video.
+      const want = this.rate * (1 - Math.max(-0.1, Math.min(0.1, Math.round(diff * 10) / 25)));
+      if (Math.abs(v.playbackRate - want) > 0.015) v.playbackRate = want;
     }
     if (v.paused) v.play().catch(() => {});
   }
@@ -500,52 +512,61 @@ export class AudioEngine extends Emitter<Events> {
     const ctl = new AbortController();
     this.sideCtl = ctl;
     this.sideNext = 0;
-    try {
-      if (ctx.state !== "running") await ctx.resume().catch(() => {});
-      const res = await fetch(url, { signal: ctl.signal });
-      const reader = res.body?.getReader();
-      if (!res.ok || !reader) return;
-      let pend = new Uint8Array(0);
-      let fails = 0;
-      const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (token !== this.token || ctl.signal.aborted) break;
-        if (value?.length) {
-          const all = new Uint8Array(pend.length + value.length);
-          all.set(pend);
-          all.set(value, pend.length);
-          pend = all;
-        }
-        // Se analiza en pedazos de pocos segundos (el MP3 se vuelve a sincronizar solo en cada corte).
-        while (pend.length >= SIDE_CHUNK || (done && pend.length >= 2048)) {
-          const piece = pend.slice(0, SIDE_CHUNK);
-          pend = pend.slice(piece.length);
-          // No adelantarse demasiado: el visualizador debe ir con lo que se oye.
-          while (this.sideNext - ctx.currentTime > 4 && token === this.token && !ctl.signal.aborted) await wait(300);
-          if (token !== this.token || ctl.signal.aborted) break;
-          try {
-            const buf = await new Promise<AudioBuffer>((resolve, reject) => {
-              const pr = ctx.decodeAudioData(piece.buffer, resolve, reject);
-              pr?.catch?.(reject);
-            });
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    let fails = 0;
+    // Si el servidor corta la conexión aparte, se reintenta mientras la radio siga sonando.
+    for (let attempt = 0; attempt < 4 && fails <= 4; attempt++) {
+      if (token !== this.token || ctl.signal.aborted) break;
+      if (attempt) await wait(1500);
+      try {
+        if (ctx.state !== "running") await ctx.resume().catch(() => {});
+        const res = await fetch(url, { signal: ctl.signal });
+        const reader = res.body?.getReader();
+        if (!res.ok || !reader) break;
+        let pend = new Uint8Array(0);
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done || token !== this.token || ctl.signal.aborted) break;
+          if (value?.length) {
+            const all = new Uint8Array(pend.length + value.length);
+            all.set(pend);
+            all.set(value, pend.length);
+            pend = all;
+          }
+          // Se analiza en pedazos de cuadros completos (Mac rechaza cuadros cortados).
+          for (;;) {
+            const cut = takeFrames(pend, SIDE_CHUNK);
+            if (!cut) break;
+            pend = cut.rest;
+            // No adelantarse demasiado: el visualizador debe ir con lo que se oye.
+            while (this.sideNext - ctx.currentTime > 4 && token === this.token && !ctl.signal.aborted) await wait(300);
             if (token !== this.token || ctl.signal.aborted) break;
-            this.scheduleSide(buf);
-            fails = 0;
-            if (!this.sideActive) {
-              this.sideActive = true;
-              this.emit("route", false);
+            try {
+              const buf = await new Promise<AudioBuffer>((resolve, reject) => {
+                const pr = ctx.decodeAudioData(cut.piece.buffer, resolve, reject);
+                pr?.catch?.(reject);
+              });
+              if (token !== this.token || ctl.signal.aborted) break;
+              this.scheduleSide(buf);
+              fails = 0;
+              if (!this.sideActive) {
+                this.sideActive = true;
+                this.emit("route", false);
+              }
+            } catch {
+              if (++fails > 4) break;
             }
-          } catch {
-            // Formatos que no se pueden cortar en pedazos (Ogg, por ejemplo): sin visualizador.
-            if (++fails > 4) break;
+          }
+          // Sin cuadros MP3 ni AAC (por ejemplo, Ogg): esta emisora queda sin visualizador.
+          if (fails > 4 || pend.length > 512 * 1024) {
+            fails = 5;
+            break;
           }
         }
-        if (done || fails > 4) break;
+        reader.cancel().catch(() => {});
+      } catch {
+        if (ctl.signal.aborted) break;
       }
-      reader.cancel().catch(() => {});
-    } catch {
-      /* sin visualizador para esta emisora */
     }
     // Si la transmisión terminó, el visualizador sigue hasta que acabe lo que ya se programó.
     const left = this.sideNext - ctx.currentTime;
