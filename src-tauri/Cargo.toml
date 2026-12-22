@@ -1,6 +1,6 @@
 [package]
 name = "virtualnamp"
-version = "1.6.0"
+version = "1.7.0"
 description = "Reproductor de MP3 y radios por internet"
 edition = "2021"
 publish = false

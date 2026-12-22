@@ -1622,3 +1622,40 @@ body.shade .shade-bar {
 #win-video.vfull .video-box { max-height: none; height: 100%; aspect-ratio: auto; border: 0; box-shadow: none; }
 #media-holder { display: none; }
 .badge.vid { color: #ffd23c; border-color: rgba(255, 210, 60, 0.5); }
+
+/* ---------- Ayuda ---------- */
+.tb-help { width: 13px; padding: 0; text-align: center; font-weight: 700; }
+.dlg.help-dlg { width: min(620px, 100%); height: min(640px, calc(100% - 24px)); display: flex; flex-direction: column; overflow: hidden; }
+.help { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+.help-toc { display: flex; flex-wrap: wrap; gap: 3px; }
+.help-chip { font-size: 9px; padding: 3px 6px; height: auto; min-height: 0; }
+
+.help-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  background: #000;
+  border: 1px solid #000;
+  box-shadow: 1px 1px 0 var(--edge-hi);
+  padding: 4px 12px 12px;
+  color: #cfd3dc;
+  font: 12.5px/1.5 var(--ui);
+}
+.help-sec h4 { margin: 12px 0 4px; color: var(--lcd); font: 700 12px/1.2 var(--ui); letter-spacing: 0.08em; text-transform: uppercase; }
+.help-sec ul, .help-sec ol { margin: 0; padding-left: 18px; }
+.help-sec li { margin: 3px 0; }
+.help-sec b { color: #fff; }
+.help kbd {
+  display: inline-block;
+  min-width: 16px;
+  padding: 0 4px;
+  border: 1px solid #555;
+  border-bottom-width: 2px;
+  border-radius: 3px;
+  font: 700 10px/15px var(--ui);
+  text-align: center;
+  color: #fff;
+  background: #1a1d22;
+}
+.help-keys { border-collapse: collapse; margin: 4px 0; }
+.help-keys td { padding: 2px 10px 2px 0; vertical-align: top; }

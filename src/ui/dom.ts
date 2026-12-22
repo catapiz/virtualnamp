@@ -59,12 +59,12 @@ export const isTouch = typeof matchMedia !== "undefined" && matchMedia("(pointer
  * escritorio no muestran). Con `input` pide un texto; devuelve el texto, "" si solo se aceptó, o
  * null si se canceló.
  */
-export function ask(opts: { title: string; text?: string; input?: string; ok?: string; cancel?: string | false; html?: string; wide?: boolean }): Promise<string | null> {
+export function ask(opts: { title: string; text?: string; input?: string; ok?: string; cancel?: string | false; html?: string; wide?: boolean; cls?: string }): Promise<string | null> {
   return new Promise((resolve) => {
     const back = document.createElement("div");
     back.className = "dlg-back";
     const hasInput = opts.input != null;
-    back.innerHTML = `<div class="win dlg${opts.wide ? " wide" : ""}" role="dialog" aria-modal="true" aria-label="${esc(opts.title)}">
+    back.innerHTML = `<div class="win dlg${opts.wide ? " wide" : ""}${opts.cls ? ` ${opts.cls}` : ""}" role="dialog" aria-modal="true" aria-label="${esc(opts.title)}">
       <header class="titlebar"><span class="grip"></span><span class="wtitle">${esc(opts.title.toUpperCase())}</span><span class="grip"></span></header>
       ${opts.text ? `<p class="dlg-text">${esc(opts.text)}</p>` : ""}
       ${opts.html ?? ""}

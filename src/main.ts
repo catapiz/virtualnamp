@@ -1,4 +1,5 @@
 import "./styles.css";
+import { helpFirstRun, showHelp } from "./ui/help";
 import { mountVideo } from "./ui/videoWindow";
 import { openBigVis } from "./ui/bigVis";
 import { showInfo } from "./ui/infoDialog";
@@ -58,6 +59,8 @@ applyTheme();
 mountEq(p);
 mountFx(p);
 mountVideo(p);
+$("#btn-help").onclick = () => showHelp();
+helpFirstRun(toast);
 views = mountViews(p);
 renderSettings = mountSettings(p);
 p.on("toast", (m) => toast(m));
@@ -92,6 +95,8 @@ document.addEventListener("keydown", (e) => {
     l: () => void views.openAndPlay(),
     i: () => showInfo(p),
     f: () => openBigVis(p),
+    h: () => showHelp(),
+    f1: () => showHelp(),
     " ": () => p.toggle(),
     s: () => p.set("shuffle", !p.settings.shuffle),
     r: () => p.set("repeat", ({ off: "all", all: "one", one: "off" } as const)[p.settings.repeat]),

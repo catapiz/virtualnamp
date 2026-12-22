@@ -24,9 +24,17 @@ instalable o APK).
   (o la tecla **L**) abre canciones, las pone en la lista y las reproduce.
 - **Ecualizador** de 10 bandas con preamplificador, curva de respuesta y preajustes (Rock, Pop,
   Salsa, Reggaetón, Vallenato, Electrónica, Jazz, Clásica, Voz, Graves +…).
-- **Efectos** (botón **FX** del ecualizador): reverberación (cuarto, sala o catedral), eco,
-  refuerzo de graves, amplitud estéreo, compresor, karaoke (quita la voz), trémolo y canales
-  (mono o izquierda/derecha invertidos).
+- **Efectos** (botón **FX** del ecualizador): reverberación (cuarto, sala o catedral), eco, coro,
+  graves, agudos, distorsión, radio antigua (radio AM, teléfono o vinilo), compresor, amplitud
+  estéreo, karaoke (quita la voz), giro 8D, trémolo y canales (mono o lados invertidos).
+  **Ambientes…** aplica combinaciones listas: Concierto, Estadio, Club, En el carro, Radio vieja,
+  Teléfono, Vinilo, Audio 8D, Sueño, Rock pesado y Karaoke.
+- **Videos**: MP4, MOV, M4V, WEBM y MKV (según lo que soporte el equipo) se agregan como cualquier
+  canción. Al sonar aparece la ventana **VIDEO** encima del reproductor; clic para pausa, doble
+  clic para pantalla completa y ✕ para ocultar la imagen sin dejar de oírlo. En Android, los
+  videos se agregan con **Agregar canciones** (la búsqueda del teléfono lee solo música).
+- **Ayuda** (botón **?** arriba a la derecha, o la tecla **H**): cómo se usa cada parte, todos los
+  atajos y trucos para sacarle el máximo provecho.
 - **Reproducción** (en la misma ventana de efectos): **transición suave** entre canciones (de 1 a
   12 segundos, la que termina baja mientras empieza la siguiente), **velocidad** de 0,5× a 2×
   (conserva el tono; en la app de Mac cambia también el tono) y **nivelar volumen**, que mide cada
@@ -48,7 +56,7 @@ instalable o APK).
   auriculares Bluetooth; se pausa al desconectar los audífonos (APK).
 - **Pieles**: Clásica, Plata, Cobalto, Turquesa y Grafito (en **Ajustes → Piel**), con color de
   pantalla a elección (verde, ámbar, cian, rosa). Todas son originales, dibujadas con CSS.
-- **Atajos de teclado** (Z X C V B, L, I, F, espacio, flechas) y
+- **Atajos de teclado** (Z X C V B, L, I, F, H, espacio, flechas) y
   **respaldo** de radios, favoritas, listas guardadas y ecualizador en un archivo para pasarlos a
   otro equipo.
 - Funciona **sin conexión** para tu música local. Todo se guarda solo en tu dispositivo.
@@ -114,7 +122,7 @@ sección *Artifacts*:
 - **En Mac las canciones suenan a velocidad exacta:** el motor web de macOS acelera y frena el
   audio que pasa por el ecualizador, así que la app decodifica cada canción completa antes de
   tocarla (tarda un instante al empezar) y la reproduce con ecualizador y visualizador sin ese
-  problema. Las mezclas de más de 25 minutos suenan directo, sin ecualizador.
+  problema. Las mezclas de más de 25 minutos y los videos suenan directo, sin ecualizador.
 - Tus datos (biblioteca, radios, ajustes) se guardan en el computador, aparte de los del navegador:
   para pasarlos usa **Ajustes → Respaldo**.
 
@@ -220,6 +228,8 @@ src/lib/engine.ts          Motor de audio (Web Audio: ecualizador, balance, anal
                            transición entre canciones, velocidad y nivel)
 src/lib/effects.ts         Efectos (reverberación, eco, graves, estéreo, compresor, karaoke, trémolo)
 src/lib/level.ts           Medición del volumen de cada canción para nivelarlas
+src/ui/videoWindow.ts      Ventana de video y pantalla completa
+src/ui/help.ts             Ayuda dentro de la app
 src/lib/player.ts          Controlador: lista, contexto, siguiente/anterior, guardado, respaldo
 src/lib/library.ts         Biblioteca: carpetas del PC, archivos copiados, música del teléfono
 src/lib/id3.ts             Lector de etiquetas ID3 y cuadros MPEG (duración, kbps)

@@ -1,4 +1,5 @@
 /** Pestaña de ajustes. */
+import { showHelp } from "./help";
 import { formatBytes } from "../lib/format";
 import { isDesktop } from "../lib/desktop";
 import { isNative } from "../lib/native";
@@ -101,6 +102,10 @@ export function mountSettings(p: Player): () => void {
           <kbd>S</kbd><span>Aleatorio</span>
           <kbd>R</kbd><span>Repetir</span>
           <kbd>/</kbd><span>Buscar en la música</span>
+          <kbd>L</kbd><span>Abrir canciones o videos</span>
+          <kbd>I</kbd><span>Información de lo que suena</span>
+          <kbd>F</kbd><span>Visualizador a pantalla completa</span>
+          <kbd>H</kbd><span>Ayuda</span>
         </div>
       </fieldset>`
       }
@@ -108,6 +113,7 @@ export function mountSettings(p: Player): () => void {
       <fieldset>
         <legend>ACERCA DE</legend>
         <p>VirtualNamp ${esc(__APP_VERSION__)} · ${isNative ? "app de Android" : isDesktop ? "app de escritorio" : "app web"}. Tus datos se guardan solo en este dispositivo. Directorio de radios: radio-browser.info.</p>
+        <button class="btn-t primary" data-do="help">? Ver la ayuda y los trucos</button>
       </fieldset>`;
 
     if (!isNative) {
@@ -144,6 +150,7 @@ export function mountSettings(p: Player): () => void {
       return;
     }
     const d = t.closest<HTMLElement>("[data-do]")?.dataset.do;
+    if (d === "help") showHelp();
     if (d === "export") download(`respaldo-virtualnamp-${new Date().toISOString().slice(0, 10)}.json`, p.exportBackup());
     if (d === "import") {
       const [f] = await pickFiles($<HTMLInputElement>("#file-import"));
