@@ -5,8 +5,8 @@ import type { RepeatMode } from "./sequencer";
 
 /** Color de la pantalla; "piel" usa el de la piel elegida. */
 export type Theme = "piel" | "verde" | "ambar" | "cian" | "rosa";
-export type Skin = "clasica" | "plata" | "cobalto" | "turquesa" | "grafito";
-export const SKINS: Skin[] = ["clasica", "plata", "cobalto", "turquesa", "grafito"];
+export type Skin = "clasica" | "plata" | "cobalto" | "turquesa" | "grafito" | "carbon";
+export const SKINS: Skin[] = ["clasica", "plata", "cobalto", "turquesa", "grafito", "carbon"];
 export type VisMode = "barras" | "osciloscopio" | "apagado";
 export const BIG_VIS = ["ondas", "tunel", "fuego", "estrellas"] as const;
 export type BigVisMode = (typeof BIG_VIS)[number];

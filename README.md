@@ -78,7 +78,7 @@ instalable o APK).
 - **Controles del sistema**: teclas multimedia, pantalla de bloqueo y notificación en Android,
   auriculares Bluetooth; se pausa al desconectar los audífonos (APK). En la app de escritorio, las
   teclas multimedia y **Ctrl+Alt+flechas/Espacio** funcionan aunque la app esté minimizada.
-- **Pieles**: Clásica, Plata, Cobalto, Turquesa y Grafito (en **Ajustes → Piel**), con color de
+- **Pieles**: Clásica, Plata, Cobalto, Turquesa, Grafito y Carbón (en **Ajustes → Piel**), con color de
   pantalla a elección (verde, ámbar, cian, rosa). Todas son originales, dibujadas con CSS.
 - **Atajos de teclado** (Z X C V B, L, I, F, H, espacio, flechas) y
   **respaldo** de radios, favoritas, listas guardadas y ecualizador en un archivo para pasarlos a

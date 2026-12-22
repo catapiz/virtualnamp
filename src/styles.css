@@ -378,6 +378,9 @@ select, input[type="search"], input[type="text"], input[type="url"], .settings i
 .toolbar { display: flex; gap: 5px; align-items: center; }
 .toolbar.wrap { flex-wrap: wrap; }
 .toolbar input[type="search"], .toolbar input[type="text"] { flex: 1; min-width: 120px; }
+.toolbar select { flex: none; min-width: 110px; max-width: 160px; }
+.toolbar:not(.wrap) { overflow-x: auto; scrollbar-width: none; }
+.toolbar > * { flex-shrink: 0; }
 .btn-t {
   border: 1px solid #000;
   border-radius: 3px;
@@ -834,6 +837,55 @@ dialog input { height: 32px !important; }
   --vis-top: #9dffbf;
   --vis-peak: #c9ccd3;
   --vis-dots: #24272c;
+}
+/* Carbón: metal oscuro cepillado, franjas doradas en los títulos, botones grises apagados,
+   pantalla verde y deslizadores del ecualizador rojizos. */
+.skin-carbon {
+  --bg: #0c0c0c;
+  --lcd: #28e028;
+  --lcd-dim: #0d4f0d;
+  --win1: #3a3a3a;
+  --win2: #232323;
+  --win-tex: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.025) 0 1px, transparent 1px 3px);
+  --edge: #050505;
+  --bev-hi: #5a5a5a;
+  --bev-lo: #111;
+  --title1: #2f2f2f;
+  --title2: #262626;
+  --title-ink: #c9c9c9;
+  --title-shadow: #000;
+  --gold-hi: #f1e3a6;
+  --gold-lo: #8c7a3e;
+  --btn1: #4a4a4a;
+  --btn-mid: #3e3e3e;
+  --btn2: #333;
+  --btn-hi: #6a6a6a;
+  --btn-lo: #1a1a1a;
+  --btn-ink: #9a9a9a;
+  --screen: #000;
+  --screen-edge: #1a1a1a;
+  --list-ink: #28e028;
+  --sel-bg: #0f3a0f;
+  --sel-ink: #8dff8d;
+  --hover-bg: #0b1f0b;
+  --label: #a8a8a8;
+  --label-shadow: #000;
+  --label-dim: #5a5a5a;
+  --label-on: #d0d0d0;
+  --scale-ink: #e0b43a;
+  --led-off: #2a3a2a;
+  --led-on: #2bff2b;
+  --track-bg: #2a2a2a;
+  --track-cover: rgba(40, 40, 40, 0.9);
+  --vol-grad: linear-gradient(90deg, #6b6b6b, #9a9a9a);
+  --bal-grad: linear-gradient(90deg, #6b6b6b, #9a9a9a 50%, #6b6b6b);
+  --seek-bg: #1c1c1c;
+  --vis-mid: #d8e000;
+  --vis-top: #ff4020;
+  --vis-peak: #bdbdbd;
+  --vis-dots: #0c260c;
+  --eq-track: linear-gradient(90deg, #5a2f2f, #a86a6a 50%, #5a2f2f);
+  --pix-title: "Silkscreen", var(--ui);
 }
 /* Color de pantalla elegido a mano (si no, el de la piel). Van después de las pieles. */
 .theme-verde { --lcd: #00e600; --lcd-dim: #0b5c0b; }
@@ -1802,3 +1854,83 @@ body.shade .wave { display: none; }
 .svc-help { font-size: 12px; margin: 0 0 8px; }
 .svc-help summary { cursor: pointer; color: var(--lcd); }
 .svc-help ol { margin: 4px 0 4px 18px; padding: 0; line-height: 1.5; }
+
+/* ---- Carbón: detalles ---- */
+.skin-carbon .win { border-radius: 0; box-shadow: inset 1px 1px 0 var(--bev-hi), inset -1px -1px 0 var(--bev-lo), 0 0 0 1px var(--edge); }
+.skin-carbon .titlebar { height: 18px; background: linear-gradient(#333, #242424); box-shadow: inset 0 1px 0 #4a4a4a; border-bottom-color: #000; }
+.skin-carbon .grip {
+  height: 8px;
+  background:
+    linear-gradient(var(--gold-hi), var(--gold-lo)) 0 0 / 100% 3px no-repeat,
+    linear-gradient(var(--gold-hi), var(--gold-lo)) 0 5px / 100% 3px no-repeat;
+  box-shadow: none;
+}
+.skin-carbon .wtitle { font: 700 11px/1 var(--pix-title); letter-spacing: 0.04em; color: #cfcfcf; text-shadow: 1px 1px 0 #000; }
+.skin-carbon .tb-btn { background: linear-gradient(#5a5a5a, #3a3a3a); color: #8a8a8a; border-color: #111; box-shadow: inset 1px 1px 0 #777; }
+.skin-carbon .btn {
+  background: linear-gradient(#4a4a4a, #343434);
+  border: 1px solid #0a0a0a;
+  box-shadow: inset 1px 1px 0 #666, inset -1px -1px 0 #222;
+  color: #8c8c8c;
+}
+.skin-carbon .btn:hover { color: #b8b8b8; }
+.skin-carbon .btn:active { background: linear-gradient(#2c2c2c, #3a3a3a); box-shadow: inset 1px 1px 0 #1a1a1a; }
+.skin-carbon .tog,
+.skin-carbon .btn-t {
+  background: linear-gradient(#484848, #353535);
+  color: #a0a0a0;
+  border: 1px solid #0a0a0a;
+  box-shadow: inset 1px 1px 0 #626262, inset -1px -1px 0 #202020;
+  font-family: var(--pix-title);
+  font-weight: 400;
+  letter-spacing: 0.03em;
+}
+.skin-carbon .tog.on { color: #d6d6d6; background: linear-gradient(#484848, #353535); }
+.skin-carbon .tabs button {
+  background: #000;
+  color: #28e028;
+  border: 0;
+  border-right: 1px solid #0d4f0d;
+  box-shadow: none;
+  font: 15px/1 var(--pix);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.skin-carbon .tabs button[aria-selected="true"] { background: #000; color: #8dff8d; box-shadow: inset 0 -2px 0 #28e028; }
+.skin-carbon .tabs { background: #000; }
+.skin-carbon .list { font: 16px/1.1 var(--pix); letter-spacing: 0.02em; }
+.skin-carbon .row .ar, .skin-carbon .row .d, .skin-carbon .row .n { color: #28e028; opacity: 0.85; }
+.skin-carbon select { background: #000; color: #28e028; border: 1px solid #1fa01f; box-shadow: none; }
+.skin-carbon input[type="search"] {
+  background: #000;
+  color: #28e028;
+  border: 2px solid #1fa01f;
+  font-family: var(--pix);
+  font-size: 15px;
+  box-shadow: none;
+}
+.skin-carbon input::placeholder { color: #1fa01f; text-transform: uppercase; }
+.skin-carbon .lcd-left,
+.skin-carbon .marquee,
+.skin-carbon .lcd-info b { border-color: #1a1a1a; box-shadow: inset 1px 1px 0 #000, 1px 1px 0 #555; }
+.skin-carbon .seek::-webkit-slider-thumb {
+  background: linear-gradient(#6a6a5a, #4a4a3a);
+  border: 1px solid #111;
+  box-shadow: inset 0 0 0 2px #3a3a2e, inset 0 0 0 3px #8a8a6a;
+}
+.skin-carbon input[type="range"]::-webkit-slider-thumb {
+  background:
+    repeating-linear-gradient(90deg, #2a2a2a 0 1px, transparent 1px 3px) center / 60% 50% no-repeat,
+    linear-gradient(#6a6a6a, #444);
+  border: 1px solid #0a0a0a;
+  box-shadow: inset 1px 1px 0 #888;
+}
+.skin-carbon .eq-band input[type="range"]::-webkit-slider-thumb {
+  background:
+    repeating-linear-gradient(180deg, #222 0 1px, transparent 1px 3px) center / 50% 45% no-repeat,
+    linear-gradient(#5e5e5e, #3c3c3c);
+}
+.skin-carbon .eq-scale { color: #e0b43a; font: 700 8px/1 var(--pix-title); text-shadow: 1px 1px 0 #000; }
+.skin-carbon .eq-band { color: #bdbdbd; font-family: var(--pix-title); font-weight: 400; }
+.skin-carbon ::-webkit-scrollbar-thumb { background: linear-gradient(90deg, #555, #3a3a3a); box-shadow: inset 1px 1px 0 #777; }
+.skin-carbon ::-webkit-scrollbar-track { background: #1a1a1a; }

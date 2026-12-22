@@ -3,6 +3,15 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); las versiones siguen
 [Versionado Semántico](https://semver.org/lang/es/).
 
+## 2.0.1
+### Agregado
+- Piel **Carbón**: metal oscuro, franjas doradas en los títulos, botones grises, pantalla y
+  lista en verde con letra de píxeles y deslizadores del ecualizador rojizos.
+
+### Corregido
+- En el teléfono, los menús «Mis listas» y «Ordenar» de la lista se veían vacíos (quedaban de
+  29 px de ancho). Ahora se leen y la barra se desliza de lado.
+
 ## 2.0.0
 ### Agregado
 - Pestaña **En línea**:

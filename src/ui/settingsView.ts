@@ -15,6 +15,7 @@ const SKIN_INFO: Array<[Skin, string, string, string, string, string]> = [
   ["cobalto", "Cobalto", "#e3e7ef", "#adb5c7", "#1d3d8d", "#eef4ff"],
   ["turquesa", "Turquesa", "#262a30", "#111316", "#072b35", "#86f6ff"],
   ["grafito", "Grafito", "#2d2f34", "#2a2c31", "#1c1e22", "#2fe06a"],
+  ["carbon", "Carbón", "#3a3a3a", "#232323", "#000", "#28e028"],
 ];
 
 const THEMES: Array<[Theme, string, string]> = [
