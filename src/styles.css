@@ -1935,75 +1935,104 @@ body.shade .wave { display: none; }
 .skin-carbon ::-webkit-scrollbar-thumb { background: linear-gradient(90deg, #555, #3a3a3a); box-shadow: inset 1px 1px 0 #777; }
 .skin-carbon ::-webkit-scrollbar-track { background: #1a1a1a; }
 
-/* ---- Clásica: botones con bisel doble (borde claro y brillo blanco arriba e izquierda;
-   dos tonos de sombra y borde oscuro abajo y derecha), cara gris azulada e íconos huecos. ---- */
+/* ---- Clásica: botones de píxeles ----
+   Bisel escalonado con bandas nítidas de 2 px (sin degradados ni suavizado): arriba e izquierda
+   un borde gris claro y una línea blanca; abajo y derecha tres tonos de sombra y un borde oscuro.
+   Íconos de píxeles grabados (icons.ts). */
+.ic-pix { display: none; }
+.skin-clasica .ic-vec { display: none; }
+.skin-clasica .ic-pix { display: block; image-rendering: pixelated; }
+.skin-clasica .btn svg.ic-pix { width: auto; height: auto; }
+.skin-clasica .ic-pix .d { fill: #4a5a66; }
+.skin-clasica .ic-pix .f { fill: #9aaab6; }
+.skin-clasica .ic-pix .l { fill: #f0ffff; }
 .skin-clasica {
-  --btn-face: #bccdd6;
-  --btn-face-top: #c6d6de;
-  --btn-face-bot: #b2c2cc;
-  --btn-rim: #aeb3c8;
-  --btn-white: #f2fdff;
-  --btn-sh1: #7c879b;
-  --btn-sh2: #4e5569;
-  --btn-out: #1f2538;
-  --btn-glyph: #9aa9b9;
-  --btn-glyph-line: #4a5a68;
+  --bpx: 2px;
+  --b-rim: #aeb5c4;
+  --b-white: #eefafd;
+  --b-face: #bdcdd5;
+  --b-sh0: #c3ccda;
+  --b-sh1: #a3adbb;
+  --b-sh2: #6f7a88;
+  --b-sh3: #575e6e;
+  --b-out: #1e2436;
+  --b-bevel:
+    inset 0 var(--bpx) 0 var(--b-rim),
+    inset var(--bpx) 0 0 var(--b-rim),
+    inset calc(var(--bpx) * -1) 0 0 var(--b-out),
+    inset 0 calc(var(--bpx) * -1) 0 var(--b-out),
+    inset 0 calc(var(--bpx) * 2) 0 var(--b-white),
+    inset calc(var(--bpx) * 2) 0 0 var(--b-white),
+    inset calc(var(--bpx) * -2) 0 0 var(--b-sh3),
+    inset 0 calc(var(--bpx) * -2) 0 var(--b-sh3),
+    inset calc(var(--bpx) * -3) 0 0 var(--b-sh2),
+    inset 0 calc(var(--bpx) * -3) 0 var(--b-sh2),
+    inset calc(var(--bpx) * -4) 0 0 var(--b-sh1),
+    inset 0 calc(var(--bpx) * -4) 0 var(--b-sh1);
+  --b-pressed:
+    inset 0 var(--bpx) 0 var(--b-out),
+    inset var(--bpx) 0 0 var(--b-out),
+    inset calc(var(--bpx) * -1) 0 0 var(--b-rim),
+    inset 0 calc(var(--bpx) * -1) 0 var(--b-rim),
+    inset 0 calc(var(--bpx) * 2) 0 var(--b-sh3),
+    inset calc(var(--bpx) * 2) 0 0 var(--b-sh3),
+    inset 0 calc(var(--bpx) * 3) 0 var(--b-sh2),
+    inset calc(var(--bpx) * 3) 0 0 var(--b-sh2),
+    inset calc(var(--bpx) * -2) 0 0 var(--b-white),
+    inset 0 calc(var(--bpx) * -2) 0 var(--b-white);
 }
 .skin-clasica .btn,
-.skin-clasica .tog,
+.skin-clasica .tog {
+  border: 0;
+  border-radius: 0;
+  background: var(--b-face);
+  box-shadow: var(--b-bevel);
+  color: #1d2433;
+}
+.skin-clasica .btn { width: 46px; height: 36px; padding: 0 4px 2px 0; display: grid; place-items: center; }
+.skin-clasica .tbtns { gap: 2px; }
+.skin-clasica .btn:hover { background: #c6d5dc; }
+.skin-clasica .btn:active,
+.skin-clasica .tog:active { box-shadow: var(--b-pressed); background: #b4c4cc; }
+.skin-clasica .btn:active .ic-pix { transform: translate(2px, 2px); }
+.skin-clasica .tog {
+  height: 24px;
+  padding: 0 10px 2px 7px;
+  font: 700 10px/22px var(--ui);
+  letter-spacing: 0.02em;
+}
+.skin-clasica .tog::before {
+  width: 6px;
+  height: 6px;
+  border-radius: 0;
+  margin-right: 5px;
+  background: #24402a;
+  box-shadow: inset 2px 2px 0 #0f1c12;
+  outline: 0;
+}
+.skin-clasica .tog.on::before { background: #2cff3c; box-shadow: inset 2px 2px 0 #b8ffbf; }
+.skin-clasica .tog.on { color: #1d2433; }
+/* Botones pequeños: el mismo escalonado con bandas de 1 px. */
 .skin-clasica .btn-t,
 .skin-clasica .tb-btn,
 .skin-clasica .eq-top select {
-  border: 1px solid;
-  border-color: var(--btn-rim) var(--btn-out) var(--btn-out) var(--btn-rim);
+  border: 0;
   border-radius: 0;
-  background: linear-gradient(var(--btn-face-top), var(--btn-face) 45%, var(--btn-face-bot));
-  box-shadow:
-    inset 1px 1px 0 var(--btn-white),
-    inset 2px 2px 0 #dce8ee,
-    inset -1px -1px 0 var(--btn-sh2),
-    inset -2px -2px 0 var(--btn-sh1),
-    inset -3px -3px 0 #a3afbf;
+  background: var(--b-face);
   color: #1d2433;
+  box-shadow:
+    inset 0 1px 0 var(--b-rim), inset 1px 0 0 var(--b-rim),
+    inset -1px 0 0 var(--b-out), inset 0 -1px 0 var(--b-out),
+    inset 0 2px 0 var(--b-white), inset 2px 0 0 var(--b-white),
+    inset -2px 0 0 var(--b-sh3), inset 0 -2px 0 var(--b-sh3),
+    inset -3px 0 0 var(--b-sh1), inset 0 -3px 0 var(--b-sh1);
 }
-.skin-clasica .btn { width: 36px; height: 28px; }
-.skin-clasica .btn svg { width: 16px; height: 16px; overflow: visible; }
-.skin-clasica .tbtns { gap: 2px; }
-.skin-clasica .btn svg path {
-  fill: var(--btn-glyph);
-  stroke: var(--btn-glyph-line);
-  stroke-width: 4.5px;
-  stroke-linejoin: miter;
-  paint-order: stroke fill;
-}
-.skin-clasica .btn:hover svg path { fill: #b0bdcb; }
-/* Presionado: el bisel se invierte y la cara baja un píxel. */
-.skin-clasica .btn:active,
-.skin-clasica .tog:active,
 .skin-clasica .btn-t:active,
 .skin-clasica .tb-btn:active {
-  border-color: var(--btn-out) var(--btn-rim) var(--btn-rim) var(--btn-out);
-  background: linear-gradient(var(--btn-face-bot), var(--btn-face));
-  box-shadow: inset 1px 1px 0 var(--btn-sh2), inset 2px 2px 0 var(--btn-sh1), inset -1px -1px 0 var(--btn-white);
+  box-shadow: inset 0 1px 0 var(--b-out), inset 1px 0 0 var(--b-out), inset 0 2px 0 var(--b-sh2), inset 2px 0 0 var(--b-sh2), inset -1px 0 0 var(--b-white), inset 0 -1px 0 var(--b-white);
 }
-.skin-clasica .btn:active svg { transform: translate(1px, 1px); }
-.skin-clasica .tog { font: 700 9px/16px var(--ui); color: #1d2433; height: 19px; }
-.skin-clasica .tog::before {
-  width: 5px;
-  height: 5px;
-  border-radius: 0;
-  background: #2b4a2b;
-  box-shadow: inset 1px 1px 0 #0d1a0d;
-  outline: 1px solid #5d6a73;
-}
-.skin-clasica .tog.on::before { background: #26ff3a; box-shadow: 0 0 2px #26ff3a; outline-color: #2f5f35; }
-.skin-clasica .tog.on { color: #1d2433; }
-.skin-clasica .btn-t { color: #1d2433; }
 .skin-clasica .btn-t:disabled { color: #7c879b; }
-.skin-clasica .tb-btn { color: #2a3142; box-shadow: inset 1px 1px 0 var(--btn-white), inset -1px -1px 0 var(--btn-sh1); }
-.skin-clasica .tog,
-.skin-clasica .btn-t { box-shadow: inset 1px 1px 0 var(--btn-white), inset -1px -1px 0 var(--btn-sh2), inset -2px -2px 0 var(--btn-sh1); }
 @media (pointer: coarse) {
-  .skin-clasica .btn { width: 46px; height: 40px; }
-  .skin-clasica .btn svg { width: 19px; height: 19px; }
+  .skin-clasica .btn { width: 54px; height: 44px; }
+  .skin-clasica .tog { height: 34px; line-height: 32px; font-size: 12px; }
 }

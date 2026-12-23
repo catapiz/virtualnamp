@@ -5,9 +5,10 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); l
 
 ## 2.0.3
 ### Cambiado
-- Piel **Clásica**: botones con bisel doble (borde claro y brillo blanco arriba e izquierda, dos
-  tonos de sombra y borde oscuro abajo y derecha), cara gris azulada, íconos huecos con contorno y
-  efecto de hundirse al presionar.
+- Piel **Clásica**: botones con estilo de pixel art. Bisel escalonado en bandas nítidas de 2 px
+  (borde gris claro y línea blanca arriba e izquierda; tres tonos de sombra y borde oscuro abajo y
+  derecha), sin degradados. Íconos de píxeles grabados (línea oscura arriba e izquierda, línea clara
+  abajo y derecha). Al presionar, el bisel se invierte y el ícono baja.
 
 ## 2.0.2
 ### Cambiado
