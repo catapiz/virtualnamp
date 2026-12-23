@@ -3,6 +3,12 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); las versiones siguen
 [Versionado Semántico](https://semver.org/lang/es/).
 
+## 2.0.3
+### Cambiado
+- Piel **Clásica**: botones con bisel doble (borde claro y brillo blanco arriba e izquierda, dos
+  tonos de sombra y borde oscuro abajo y derecha), cara gris azulada, íconos huecos con contorno y
+  efecto de hundirse al presionar.
+
 ## 2.0.2
 ### Cambiado
 - Nuevo ícono de la app (rayo amarillo en un aro sobre fondo oscuro) en Windows, Mac, Linux,
