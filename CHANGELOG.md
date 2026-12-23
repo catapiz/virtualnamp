@@ -6,8 +6,9 @@ Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); l
 ## 2.0.4
 ### Cambiado
 - Piel **Clásica**: botones más pequeños (cada píxel del dibujo mide 1,5 px; 2 px en pantallas
-  táctiles) e íconos redibujados: triángulos más anchos con punta fina y espacio claro antes de la
-  barra en «anterior» y «siguiente».
+  táctiles) e íconos redibujados: el triángulo de reproducir es ancho y plano (avanza 2 píxeles por
+  fila, con punta fina) para que no parezca un cono; «anterior» y «siguiente» con punta fina y
+  espacio claro antes de la barra.
 
 ## 2.0.3
 ### Cambiado
