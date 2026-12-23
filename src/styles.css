@@ -1942,12 +1942,12 @@ body.shade .wave { display: none; }
 .ic-pix { display: none; }
 .skin-clasica .ic-vec { display: none; }
 .skin-clasica .ic-pix { display: block; image-rendering: pixelated; }
-.skin-clasica .btn svg.ic-pix { width: auto; height: auto; }
+.skin-clasica .btn svg.ic-pix { width: calc(var(--w) * var(--bpx)); height: calc(var(--h) * var(--bpx)); }
 .skin-clasica .ic-pix .d { fill: #4a5a66; }
 .skin-clasica .ic-pix .f { fill: #9aaab6; }
 .skin-clasica .ic-pix .l { fill: #f0ffff; }
 .skin-clasica {
-  --bpx: 2px;
+  --bpx: 1.5px;
   --b-rim: #aeb5c4;
   --b-white: #eefafd;
   --b-face: #bdcdd5;
@@ -1989,16 +1989,16 @@ body.shade .wave { display: none; }
   box-shadow: var(--b-bevel);
   color: #1d2433;
 }
-.skin-clasica .btn { width: 46px; height: 36px; padding: 0 4px 2px 0; display: grid; place-items: center; }
+.skin-clasica .btn { width: calc(var(--bpx) * 23); height: calc(var(--bpx) * 18); padding: 0 calc(var(--bpx) * 2) var(--bpx) 0; display: grid; place-items: center; }
 .skin-clasica .tbtns { gap: 2px; }
 .skin-clasica .btn:hover { background: #c6d5dc; }
 .skin-clasica .btn:active,
 .skin-clasica .tog:active { box-shadow: var(--b-pressed); background: #b4c4cc; }
-.skin-clasica .btn:active .ic-pix { transform: translate(2px, 2px); }
+.skin-clasica .btn:active .ic-pix { transform: translate(var(--bpx), var(--bpx)); }
 .skin-clasica .tog {
-  height: 24px;
-  padding: 0 10px 2px 7px;
-  font: 700 10px/22px var(--ui);
+  height: 20px;
+  padding: 0 9px 2px 6px;
+  font: 700 9px/18px var(--ui);
   letter-spacing: 0.02em;
 }
 .skin-clasica .tog::before {
@@ -2033,6 +2033,6 @@ body.shade .wave { display: none; }
 }
 .skin-clasica .btn-t:disabled { color: #7c879b; }
 @media (pointer: coarse) {
-  .skin-clasica .btn { width: 54px; height: 44px; }
-  .skin-clasica .tog { height: 34px; line-height: 32px; font-size: 12px; }
+  .skin-clasica { --bpx: 2px; }
+  .skin-clasica .tog { height: 30px; line-height: 28px; font-size: 11px; }
 }

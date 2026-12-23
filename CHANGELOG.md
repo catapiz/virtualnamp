@@ -3,6 +3,12 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.1.0/); las versiones siguen
 [Versionado Semántico](https://semver.org/lang/es/).
 
+## 2.0.4
+### Cambiado
+- Piel **Clásica**: botones más pequeños (cada píxel del dibujo mide 1,5 px; 2 px en pantallas
+  táctiles) e íconos redibujados: triángulos más anchos con punta fina y espacio claro antes de la
+  barra en «anterior» y «siguiente».
+
 ## 2.0.3
 ### Cambiado
 - Piel **Clásica**: botones con estilo de pixel art. Bisel escalonado en bandas nítidas de 2 px
